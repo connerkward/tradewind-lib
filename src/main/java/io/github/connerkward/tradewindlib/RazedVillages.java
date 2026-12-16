@@ -11,7 +11,7 @@ public final class RazedVillages {
     private RazedVillages() {}
 
     public static final int SALT_RAZE = 501, SALT_CAMP = 502, SALT_SIDE = 503;
-    /** Pieces whose template places a villager, zombie villager or iron golem (vanilla pools village/.../villagers/*, village/common/iron_golem; CTOV and others name theirs the same). */
+    /** Pieces whose template places a villager, zombie villager or iron golem (vanilla pools village/.../villagers/*, village/common/iron_golem; other village mods name theirs the same). */
     public static final Pattern INHABITANT = Pattern.compile("(?i)(villagers?/|golem|/(unemployed|nitwit|villager)\\b)");
 
     /** Same answer every time for one village start (world seed + start chunk). */

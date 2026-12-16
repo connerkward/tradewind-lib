@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Ruin rules, pure (no Minecraft classes) so they are unit-tested offline. A block is classified into a {@link Family}
  * by its registry path and gets an {@link Act} from a hash of (seed, x, y, z): the same block at the same place always
- * gets the same fate, in any chunk order. The style follows CTOV-less vanilla zombie villages (mossy/cracked swaps,
+ * gets the same fate, in any chunk order. The style follows vanilla zombie villages (mossy/cracked swaps,
  * doors and torches gone, cobwebs) plus missing roofs, holes in walls and, for the burnt variant, charring.
  * {@link RuinBlocks} turns an Act into a block state.
  */

@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The village style a town takes its houses from (M21: "any town biome / style can be canal / river town"): one of the
- * {@code #minecraft:village} structures (vanilla, CTOV, the Chinese village when its pack is on) whose biomes include
+ * {@code #minecraft:village} structures (vanilla, other village mods, the Chinese village when its pack is on) whose biomes include
  * the land biome at the market. Its start pool gives the town centre (bell, iron golem, villagers); its house pool the
  * houses and farms. Pools are read from the structure's own codec, so any jigsaw-type village works.
  */
