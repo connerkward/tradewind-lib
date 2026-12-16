@@ -32,7 +32,7 @@ description='''The one currency seam: every Tradewind mod that pays, charges, pr
     side="BOTH"
 
 [[mixins]]
-    config="tradewindlib.mixins.json"
+    config="tradewind_lib.mixins.json"
 
 [[dependencies.tradewind_currency]]
     modId="neoforge"

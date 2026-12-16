@@ -1,8 +1,9 @@
 {
-  "mod_id": "tradewindlib",
+  "mod_id": "tradewind_lib",
   "display_name": "Tradewind Lib",
   "slug": "tradewind-lib",
   "summary": "Shared library for the Tradewind village mods: where towns may start, bridges, ruins, palettes and the one currency seam. Adds no content of its own.",
+  "tagline": "The shared groundwork under the Tradewind village mods",
   "license_id": "MIT",
   "version_from": "gradle.properties",
   "jar": "build/libs/tradewind-lib-neoforge-1.21.1-{version}.jar",
