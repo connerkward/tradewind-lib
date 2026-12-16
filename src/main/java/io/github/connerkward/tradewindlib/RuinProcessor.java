@@ -36,12 +36,26 @@ public final class RuinProcessor extends StructureProcessor {
 
     RuinProcessor(boolean burnt, long salt) { this.burnt = burnt; this.salt = salt; }
 
+    /** A ruin processor for code that builds an add-on template as a ruin of itself (no datapack processor list needed). */
+    public static RuinProcessor of(boolean burnt, long salt) { return new RuinProcessor(burnt, salt); }
+
     private static boolean passThrough(BlockState s) { return s.is(Blocks.STRUCTURE_VOID) || s.is(Blocks.JIGSAW); }
 
     @Override
     public List<StructureBlockInfo> finalizeProcessing(ServerLevelAccessor level, BlockPos offset, BlockPos pos,
                                                        List<StructureBlockInfo> original, List<StructureBlockInfo> processed,
                                                        StructurePlaceSettings settings) {
+        return raze(level, processed, burnt, salt, null, null);
+    }
+
+    /**
+     * The raze pass over a plain block list: the template processor above, and the one procedural add-on pieces use to be ruins of themselves
+     * (a drawbridge that places its blocks in code collects them and runs them through here, MM-D538).
+     * @param baseY height of the "lowest layer" for the raze rule; null = the lowest block of the list
+     * @param writable extra limit on where overgrowth and the support pass may write (a generation chunk's box); null = no limit
+     */
+    public static List<StructureBlockInfo> raze(ServerLevelAccessor level, List<StructureBlockInfo> processed, boolean burnt, long salt,
+                                                Integer baseY, java.util.function.Predicate<BlockPos> writable) {
         long seed = 0x52756e31L ^ salt;
         int variant = burnt ? RuinRules.BURNT : RuinRules.RUINED;
         List<StructureBlockInfo> keep = new ArrayList<>();
@@ -52,12 +66,16 @@ public final class RuinProcessor extends StructureProcessor {
             if (passThrough(s)) { keep.add(i); continue; }
             if (s.isAir()) continue;
             BlockPos p = i.pos();
+            // Create machinery of an add-on: bearings, sails and wheels are gone, the rest loses its block entity data (nothing assembles, nothing turns)
+            CreateRuin.Fate cf = CreateRuin.fate(RuinBlocks.idOf(s), (salt ^ 0x43524154L), p.getX(), p.getY(), p.getZ());
+            if (cf == CreateRuin.Fate.REMOVE) continue;
+            if (cf == CreateRuin.Fate.INERT) i = new StructureBlockInfo(p, s, null);
             minX = Math.min(minX, p.getX()); minY = Math.min(minY, p.getY()); minZ = Math.min(minZ, p.getZ());
             maxX = Math.max(maxX, p.getX()); maxY = Math.max(maxY, p.getY()); maxZ = Math.max(maxZ, p.getZ());
             map.put(p.asLong(), i);
         }
         if (map.isEmpty()) return processed;
-        final int fx0 = minX, fy0 = minY, fz0 = minZ, fx1 = maxX, fy1 = maxY, fz1 = maxZ;
+        final int fx0 = minX, fy0 = baseY != null ? baseY : minY, fz0 = minZ, fx1 = maxX, fy1 = maxY, fz1 = maxZ;
         RuinRules.Climate climate = RuinGrowth.climate(level, new BlockPos((minX + maxX) / 2, minY, (minZ + maxZ) / 2));
         // 1. per block: raze rule against the height above the lowest layer
         List<StructureBlockInfo> all = new ArrayList<>(map.values());
@@ -78,7 +96,7 @@ public final class RuinProcessor extends StructureProcessor {
                 long k = m.set(x, y, z).asLong();
                 if (s.isAir()) map.remove(k); else map.put(k, new StructureBlockInfo(new BlockPos(x, y, z), s, null));
             }
-            public boolean writable(int x, int y, int z) { return x >= fx0 - 1 && x <= fx1 + 1 && z >= fz0 - 1 && z <= fz1 + 1 && y >= fy0 && y <= fy1 + 2; }
+            public boolean writable(int x, int y, int z) { return (writable == null || writable.test(new BlockPos(x, y, z))) && x >= fx0 - 1 && x <= fx1 + 1 && z >= fz0 - 1 && z <= fz1 + 1 && y >= fy0 && y <= fy1 + 2; }
             public boolean ground(int x, int y, int z) {
                 if (!level.hasChunk(x >> 4, z >> 4)) return true;
                 return RuinGrowth.bearing(level.getBlockState(m.set(x, y, z)));

@@ -26,6 +26,8 @@ public final class TownAddons {
         int depth();
         /** The piece: template x 0 at town column u0, template z 2 at row b (the first land row). */
         StructurePiece create(StructureTemplateManager templates, Site site, String palette, int u0, int b);
+        /** The same watermill as a ruin of itself (razed town, MM-D538): charred, collapsed, no working Create wheel. null = this provider has no ruined form. */
+        default StructurePiece createRuined(StructureTemplateManager templates, Site site, String palette, int u0, int b) { return null; }
     }
 
     private static volatile MillProvider mill;
@@ -33,6 +35,17 @@ public final class TownAddons {
 
     public static void registerMill(MillProvider p) { mill = p; }
     public static void registerDrawbridges(BooleanSupplier on) { drawbridges = on; }
+
+    private static volatile BooleanSupplier millRazed, drawbridgeRazed;
+    /** The add-ons' own razed flags (MM-D538): on = built as a ruin of itself in a razed town; off = intact even there. */
+    public static void registerMillRazed(BooleanSupplier on) { millRazed = on; }
+    public static void registerDrawbridgeRazed(BooleanSupplier on) { drawbridgeRazed = on; }
+    public static boolean millRazedOn() { return flag(millRazed); }
+    public static boolean drawbridgeRazedOn() { return flag(drawbridgeRazed); }
+    private static boolean flag(BooleanSupplier s) {
+        if (s == null) return true;
+        try { return s.getAsBoolean(); } catch (IllegalStateException e) { return true; }
+    }
 
     /** The registered watermill, or null. */
     public static MillProvider mill() { return mill; }

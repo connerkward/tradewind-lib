@@ -39,6 +39,16 @@ public final class RazedVillages {
         return ids.matcher(structureId).find();
     }
 
+    /**
+     * As {@link #eligible} for a structure owned by a village mod (it registered its id prefix with {@link RazedTowns#registerOwner}):
+     * the owner's flag decides instead of the namespace exclusion and the id regex; the name checks (already razed / ruined / abandoned) still apply.
+     */
+    public static boolean eligibleOwned(String structureId, boolean ownerFlag) {
+        if (!ownerFlag || structureId == null) return false;
+        String l = structureId.toLowerCase(java.util.Locale.ROOT);
+        return !(l.contains("razed") || l.contains("ruin") || l.contains("abandon") || l.contains("burnt"));
+    }
+
     public static boolean inhabitant(String elementDescription) {
         return elementDescription != null && INHABITANT.matcher(elementDescription).find();
     }

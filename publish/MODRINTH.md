@@ -14,6 +14,7 @@ Install it once, and every Tradewind town mod can build on solid ground.
 - **Believable ruins.** Villages can be aged into razed, overgrown remains.
 - **One look per biome.** Mods pick matching wood, stone and roofing for the land they are in.
 - **One kind of money.** Prices come from a single place, the emerald by default, and a datapack can swap the whole economy.
+- **Razed towns for every village mod.** A share of villages now generate razed, in their own style: burned-out buildings, no villagers, looted chests, sometimes a raider camp. The Tradewind village mods share this one feature, and each can switch it off for its own villages.
 
 ## Getting started
 You do not use it directly. Install it when another Tradewind mod asks for it, and leave it alone.

@@ -2,19 +2,31 @@ package io.github.connerkward.tradewindlib;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 
-/** Tradewind Lib: shared town-generation logic for the Tradewind village mods. Registers nothing in the game registries. */
+/** Tradewind Lib: shared town-generation logic for the Tradewind village mods. Registers one structure piece type, {@code tradewind_lib:ruin} (the razed-village raze pass). */
 @Mod(TradewindLib.MODID)
 public final class TradewindLib {
     public static final String MODID = "tradewind_lib";
     /** Namespaces of the structures in the canal-towns jar (ids in saves keep them). */
     public static final String CANAL_NAMESPACE = "tradewind_canal_villages", HIGHLAND_NAMESPACE = "tradewind_cliff_villages";
     public static final Logger LOGGER = LogUtils.getLogger();
+
+    static final DeferredRegister<StructurePieceType> PIECES = DeferredRegister.create(Registries.STRUCTURE_PIECE, MODID);
+    /** The razed-village raze pass. canal-towns also registers {@code tradewind_canal_villages:ruin} (same class) so older saves load. */
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> RUIN_PIECE =
+            PIECES.register("ruin", () -> (StructurePieceType) (ctx, t) -> new RuinPiece(TradewindLib.RUIN_PIECE.get(), t));
 
     private static volatile VetoSettings settings;
 
@@ -34,7 +46,9 @@ public final class TradewindLib {
     public static VetoSettings settings() { return settings; }
     public static void setSettings(VetoSettings s) { settings = s; }
 
-    public TradewindLib() {
+    public TradewindLib(IEventBus modBus, ModContainer container) {
+        PIECES.register(modBus);
+        container.registerConfig(ModConfig.Type.COMMON, RazedConfig.SPEC);
         NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> {
             KeepGround g = KeepGround.load(e.getServer().getWorldPath(LevelResource.ROOT));
             KeepGround.setCurrent(g);

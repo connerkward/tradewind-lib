@@ -27,7 +27,28 @@
     "icon": "publish/icon.png",
     "banner": "publish/banner.png"
   },
-  "gallery": [],
+  "gallery": [
+    {
+      "file": "tradewind-lib-01-bridge-landing-and-fountain.png",
+      "title": "What the library builds: a bridge landing",
+      "description": "Tradewind Lib adds no blocks of its own; the shared bridge kit and quay landing here are its work, shown in River and Canal Villages."
+    },
+    {
+      "file": "tradewind-lib-02-kit-bridge-over-the-river.png",
+      "title": "A kit bridge across a river",
+      "description": "Spans, piers and gatehouses come from the library bridge kit, so every Tradewind mod bridges water the same way."
+    },
+    {
+      "file": "tradewind-lib-03-bridge-deck-into-town.png",
+      "title": "Bridge deck into town",
+      "description": "Walking the kit bridge into a canal town, lanterns on the rail, quay and fountain beyond."
+    },
+    {
+      "file": "tradewind-lib-04-canal-quay-footbridges.png",
+      "title": "Quay and canal footbridges",
+      "description": "The shared quay landings and stone footbridges that the town mods build on the library."
+    }
+  ],
   "export": {
     "exclude": [
       "build/**",
@@ -35,5 +56,9 @@
       ".gradle/**"
     ],
     "jar_exclude": []
+  },
+  "curseforge": {
+    "project_id": 1878862,
+    "url": "https://www.curseforge.com/minecraft/mc-mods/tradewind-lib"
   }
 }
