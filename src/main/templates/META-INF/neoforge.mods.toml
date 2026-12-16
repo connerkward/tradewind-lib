@@ -1,0 +1,49 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="Tradewind Lib"
+authors="Conner Ward"
+description='''Shared town-generation logic for the Tradewind village mods: the structure-start veto (keep-area buffer, major-structure spacing, ghost-rival existence, no floating on water, ocean-adjacent, site relief and wetness, Lost Cities rule) and terrain helpers. Also provides the Tradewind currency seam (mod id tradewind_currency in this same jar): the one place money is defined, data/tradewind/currency/currency.json. Adds no content of its own.'''
+
+# The currency seam keeps its own mod id so every mod that lists tradewind_currency (optional or required) still resolves.
+[[mods]]
+modId="tradewind_currency"
+version="0.1.0"
+displayName="Tradewind Currency (in Tradewind Lib)"
+authors="Conner Ward"
+description='''The one currency seam: every Tradewind mod that pays, charges, prices or checks money goes through this API. The currency is the datapack file data/tradewind/currency/currency.json (default: the emerald). Provided by Tradewind Lib.'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="[${minecraft_version},1.22)"
+    ordering="NONE"
+    side="BOTH"
+
+[[mixins]]
+    config="tradewindlib.mixins.json"
+
+[[dependencies.tradewind_currency]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.tradewind_currency]]
+    modId="minecraft"
+    type="required"
+    versionRange="[${minecraft_version},1.22)"
+    ordering="NONE"
+    side="BOTH"

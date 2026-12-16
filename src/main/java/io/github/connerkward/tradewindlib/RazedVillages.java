@@ -1,0 +1,50 @@
+package io.github.connerkward.tradewindlib;
+
+import java.util.regex.Pattern;
+
+/**
+ * Pure selection logic of the razed-village overlay (MM-D507 Q198 = B): which ordinary village starts generate razed,
+ * which of their pieces are inhabitants (dropped so no villager / golem is ever placed), and whether a raider camp is added.
+ * No Minecraft types, so it is unit-tested.
+ */
+public final class RazedVillages {
+    private RazedVillages() {}
+
+    public static final int SALT_RAZE = 501, SALT_CAMP = 502, SALT_SIDE = 503;
+    /** Pieces whose template places a villager, zombie villager or iron golem (vanilla pools village/.../villagers/*, village/common/iron_golem; CTOV and others name theirs the same). */
+    public static final Pattern INHABITANT = Pattern.compile("(?i)(villagers?/|golem|/(unemployed|nitwit|villager)\\b)");
+
+    /** Same answer every time for one village start (world seed + start chunk). */
+    public static boolean razed(long worldSeed, int chunkX, int chunkZ, double share) {
+        if (share <= 0) return false;
+        return RuinRules.unit(worldSeed, chunkX, 0, chunkZ, SALT_RAZE) < share;
+    }
+
+    public static boolean camp(long worldSeed, int chunkX, int chunkZ, double chance) {
+        if (chance <= 0) return false;
+        return RuinRules.unit(worldSeed, chunkX, 0, chunkZ, SALT_CAMP) < chance;
+    }
+
+    /** 0..3: which side of the village the camp sits on. */
+    public static int campSide(long worldSeed, int chunkX, int chunkZ) {
+        return (int) (RuinRules.unit(worldSeed, chunkX, 0, chunkZ, SALT_SIDE) * 4) & 3;
+    }
+
+    /** A village-tagged structure that is not already one of ours / already ruined. */
+    public static boolean eligible(String structureId, boolean villageTagged, Pattern ids) {
+        if (!villageTagged || structureId == null) return false;
+        if (structureId.startsWith("tradewind_canal_villages:") || structureId.startsWith("tradewind_cliff_villages:") || structureId.startsWith("tradewind_harbor_villages:")) return false;
+        String l = structureId.toLowerCase(java.util.Locale.ROOT);
+        if (l.contains("razed") || l.contains("ruin") || l.contains("abandon") || l.contains("burnt")) return false;
+        return ids.matcher(structureId).find();
+    }
+
+    public static boolean inhabitant(String elementDescription) {
+        return elementDescription != null && INHABITANT.matcher(elementDescription).find();
+    }
+
+    /** Start seed for the ruin pass of a razed village. */
+    public static long ruinSeed(long worldSeed, int chunkX, int chunkZ) {
+        return worldSeed ^ (((long) chunkZ << 32 | (chunkX & 0xFFFFFFFFL)) * 0x9E3779B97F4A7C15L);
+    }
+}

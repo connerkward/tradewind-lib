@@ -1,0 +1,45 @@
+package io.github.connerkward.tradewindlib;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.io.*;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+class KeepBufferTest {
+    static short[] fill(int v) { short[] a = new short[256]; java.util.Arrays.fill(a, (short) v); return a; }
+    /** One kept chunk at (10, 10) = blocks 160..175. */
+    static KeepGround g() {
+        KeepGround g = new KeepGround();
+        g.put(10, 10, fill(70), fill(40), fill(63));
+        return g;
+    }
+
+    @Test void tableRoundTrip() throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        g().write(o);
+        KeepGround r = KeepGround.read(new ByteArrayInputStream(o.toByteArray()));
+        assertEquals(1, r.size());
+        assertTrue(r.isKeptBlock(165, 170));
+        assertEquals(70, r.surface(165, 170));
+        assertEquals(40, r.floor(165, 170));
+        assertTrue(r.wet(165, 170));
+    }
+
+    @Test void bufferVeto() {
+        KeepGround g = g();
+        // box 100 blocks west of the kept chunk: chunks 3..4 vs kept chunk 10: gap of 5 chunks
+        assertFalse(KeepBuffer.veto(g, 48, 160, 79, 175, 4, null, "x:v"));   // box chunks 3..4, 10 is 6 away
+        assertTrue(KeepBuffer.veto(g, 80, 160, 111, 175, 4, null, "x:v"));  // box chunks 5..6, 10 is 4 away
+        assertFalse(KeepBuffer.veto(g, 80, 160, 111, 175, 3, null, "x:v"));
+        assertTrue(KeepBuffer.veto(g, 160, 160, 175, 175, 0, null, "x:v"));  // direct overlap
+        assertFalse(KeepBuffer.veto(g, 0, 0, 10, 10, -1, null, "x:v"));      // off
+        assertFalse(KeepBuffer.veto(null, 160, 160, 175, 175, 4, null, "x:v")); // no table
+    }
+
+    @Test void exceptionRegex() {
+        Pattern p = Pattern.compile("^special:");
+        assertFalse(KeepBuffer.veto(g(), 160, 160, 175, 175, 4, p, "special:town"));
+        assertTrue(KeepBuffer.veto(g(), 160, 160, 175, 175, 4, p, "other:town"));
+    }
+}

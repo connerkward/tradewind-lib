@@ -1,0 +1,8 @@
+{
+  "name": "emerald",
+  "plural": "emeralds",
+  "short": "em",
+  "denominations": [
+    { "item": "minecraft:emerald", "value": 1 }
+  ]
+}

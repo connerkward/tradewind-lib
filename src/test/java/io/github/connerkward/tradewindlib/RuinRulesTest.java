@@ -1,0 +1,164 @@
+package io.github.connerkward.tradewindlib;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.github.connerkward.tradewindlib.RuinRules.Act;
+import io.github.connerkward.tradewindlib.RuinRules.Family;
+import java.util.EnumMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class RuinRulesTest {
+    @Test void classifiesFamilies() {
+        assertEquals(Family.PLANKS, RuinRules.family("minecraft:oak_planks"));
+        assertEquals(Family.LOG, RuinRules.family("minecraft:stripped_dark_oak_log"));
+        assertEquals(Family.WOOD_STAIRS, RuinRules.family("minecraft:spruce_stairs"));
+        assertEquals(Family.DOOR, RuinRules.family("minecraft:birch_door"));
+        assertEquals(Family.STONE_BRICKS, RuinRules.family("minecraft:stone_bricks"));
+        assertEquals(Family.COBBLE, RuinRules.family("minecraft:cobblestone"));
+        assertEquals(Family.GLASS, RuinRules.family("minecraft:glass_pane"));
+        assertEquals(Family.OTHER, RuinRules.family("minecraft:diamond_block"));
+        assertEquals(Family.LEAVES, RuinRules.family("ctov:something_leaves"));
+    }
+
+    @Test void deterministicPerSeedAndPosition() {
+        for (int i = 0; i < 500; i++) {
+            Act a = RuinRules.act(42L, i, 70 + i % 9, -i, Family.STONE_BRICKS, i % 5, 2 + i % 6, 0.5, RuinRules.RUINED);
+            Act b = RuinRules.act(42L, i, 70 + i % 9, -i, Family.STONE_BRICKS, i % 5, 2 + i % 6, 0.5, RuinRules.RUINED);
+            assertEquals(a, b);
+        }
+        int differ = 0;
+        for (int i = 0; i < 500; i++)
+            if (RuinRules.act(1L, i, 70, i, Family.COBBLE, 9, 2, 0.5, RuinRules.RUINED) != RuinRules.act(2L, i, 70, i, Family.COBBLE, 9, 2, 0.5, RuinRules.RUINED)) differ++;
+        assertTrue(differ > 50, "a different seed must change the outcome, differ=" + differ);
+    }
+
+    @Test void intactNeverChanges() {
+        for (Family f : Family.values()) for (int i = 0; i < 200; i++)
+            assertEquals(Act.KEEP, RuinRules.act(7L, i, 64, i * 3, f, 0, 5, 0.9, RuinRules.INTACT));
+    }
+
+    @Test void foundationAndFloorSurvive() {
+        for (int i = 0; i < 2000; i++) {
+            Act a = RuinRules.act(9L, i, 64, i, Family.PLANKS, 0, 1, 0.95, RuinRules.RUINED);
+            assertNotEquals(Act.REMOVE, a);
+        }
+    }
+
+    @Test void roofLossFollowsRoofLossParameter() {
+        int low = 0, high = 0;
+        for (int i = 0; i < 4000; i++) {
+            if (RuinRules.act(3L, i, 70, i, Family.PLANKS, 0, 5, 0.1, RuinRules.RUINED) == Act.REMOVE) low++;
+            if (RuinRules.act(3L, i, 70, i, Family.PLANKS, 0, 5, 0.9, RuinRules.RUINED) == Act.REMOVE) high++;
+        }
+        assertTrue(high > low * 3, "low=" + low + " high=" + high);
+        assertTrue(high > 4000 * 0.7, "ridge at 0.9 loss removes most: " + high);
+    }
+
+    @Test void ruinSwapsStoneButNeverBurns() {
+        Map<Act, Integer> n = new EnumMap<>(Act.class);
+        for (int i = 0; i < 4000; i++) n.merge(RuinRules.act(5L, i, 66, i, Family.STONE_BRICKS, 9, 1, 0, RuinRules.RUINED), 1, Integer::sum);
+        assertTrue(n.getOrDefault(Act.MOSSY, 0) > 800 && n.getOrDefault(Act.CRACKED, 0) > 600, n.toString());
+        assertEquals(0, n.getOrDefault(Act.BURN, 0));
+    }
+
+    @Test void burntBurnsWoodAndStone() {
+        int wood = 0, stone = 0, moss = 0;
+        for (int i = 0; i < 4000; i++) {
+            if (RuinRules.act(5L, i, 66, i, Family.PLANKS, 9, 1, 0, RuinRules.BURNT) == Act.BURN) wood++;
+            if (RuinRules.act(5L, i, 66, i, Family.COBBLE, 9, 1, 0, RuinRules.BURNT) == Act.BURN) stone++;
+            if (RuinRules.act(5L, i, 66, i, Family.COBBLE, 9, 1, 0, RuinRules.BURNT) == Act.MOSSY) moss++;
+        }
+        assertTrue(wood > 3300, "wood " + wood);
+        assertTrue(stone > 1700 && stone < 2300, "stone " + stone);
+        assertEquals(0, moss);
+    }
+
+    @Test void everyBurntFamilyEndsInAVanillaFallback() {
+        for (Family f : Family.values()) {
+            var c = RuinRules.burntCandidates(f);
+            if (c.isEmpty()) continue;
+            assertTrue(c.get(c.size() - 1).startsWith("minecraft:"), f + " " + c);
+            if (RuinRules.isWood(f)) assertTrue(c.get(0).startsWith("burnt:"), f + " tries the Burnt mod first");
+        }
+    }
+
+    @Test void burntNeverUsesDarkMasonry() {
+        for (Family f : Family.values())
+            for (String id : RuinRules.burntCandidates(f))
+                assertFalse(id.matches(".*(deepslate|blackstone|nether_brick|basalt|tuff|mud_brick|sooty).*"), f + " " + id);
+    }
+
+    @Test void mossyAndCrackedSiblings() {
+        assertEquals("mossy_stone_bricks", RuinRules.mossyOf("stone_bricks"));
+        assertEquals("mossy_stone_brick_stairs", RuinRules.mossyOf("stone_brick_stairs"));
+        assertEquals("mossy_cobblestone_wall", RuinRules.mossyOf("cobblestone_wall"));
+        assertEquals("cracked_stone_bricks", RuinRules.crackedOf("stone_bricks"));
+        assertNull(RuinRules.mossyOf("oak_planks"));
+    }
+
+    @Test void variantRollMatchesShares() {
+        int ruin = 0, burnt = 0, n = 20000;
+        for (int i = 0; i < n; i++) {
+            int v = RuinRules.variantFor(123L, i, i * 7, 0.12, 0.33);
+            if (v == RuinRules.RUINED) ruin++; else if (v == RuinRules.BURNT) burnt++;
+        }
+        double share = (ruin + burnt) / (double) n, burntShare = burnt / (double) (ruin + burnt);
+        assertEquals(0.12, share, 0.015);
+        assertEquals(0.33, burntShare, 0.05);
+    }
+
+    @Test void razeKeepsStoneFoundationDropsTimber() {
+        for (int i = 0; i < 2000; i++) {
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.PLANKS, 3, RuinRules.RUINED, RuinRules.Climate.TEMPERATE));
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.DOOR, 1, RuinRules.BURNT, RuinRules.Climate.TEMPERATE));
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.LOG, 3, RuinRules.RUINED, RuinRules.Climate.TEMPERATE));
+            assertNotEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.COBBLE, 0, RuinRules.RUINED, RuinRules.Climate.TEMPERATE));
+            assertNotEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.STONE_BRICKS, 1, RuinRules.BURNT, RuinRules.Climate.TEMPERATE));
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.STONE_BRICKS, 8, RuinRules.RUINED, RuinRules.Climate.TEMPERATE), "stone above the stub height goes");
+        }
+    }
+
+    @Test void razeStoneStubsVaryAndBurntKeepsCharredLogStubs() {
+        int[] h = new int[5];
+        for (int i = 0; i < 3000; i++) h[RuinRules.stubHeight(7L, i, i * 3)]++;
+        for (int k = 0; k < 4; k++) assertTrue(h[k] > 100, "stub height " + k + " " + java.util.Arrays.toString(h));
+        int burnLogs = 0, ruinLogs = 0;
+        for (int i = 0; i < 3000; i++) {
+            if (RuinRules.razeAct(7L, i, 70, i, Family.LOG, 2, RuinRules.BURNT, RuinRules.Climate.TEMPERATE) == Act.BURN) burnLogs++;
+            if (RuinRules.razeAct(7L, i, 70, i, Family.LOG, 2, RuinRules.RUINED, RuinRules.Climate.TEMPERATE) != Act.REMOVE) ruinLogs++;
+        }
+        assertTrue(burnLogs > 800 && burnLogs < 2200, "burnt log stubs " + burnLogs);
+        assertEquals(0, ruinLogs);
+    }
+
+    @Test void mossFollowsClimate() {
+        int jungle = 0, desert = 0;
+        for (int i = 0; i < 3000; i++) {
+            if (RuinRules.razeAct(2L, i, 70, i, Family.COBBLE, 0, RuinRules.RUINED, RuinRules.Climate.JUNGLE) == Act.MOSSY) jungle++;
+            if (RuinRules.razeAct(2L, i, 70, i, Family.COBBLE, 0, RuinRules.RUINED, RuinRules.Climate.DRY) == Act.MOSSY) desert++;
+        }
+        assertTrue(jungle > 2300 && desert < 150, jungle + " " + desert);
+    }
+
+    @Test void supportPassRemovesFloatingBlocks() {
+        // 2 = carries, 1 = does not: stone, air gap, stone on stone, a plant on a gap
+        assertArrayEquals(new boolean[]{false, false, false, true, true}, RuinRules.unsupported(new int[]{2, 2, 0, 2, 2}, true));
+        assertArrayEquals(new boolean[]{false, false, false, true}, RuinRules.unsupported(new int[]{2, 2, 1, 2}, true));
+        assertArrayEquals(new boolean[]{true, true}, RuinRules.unsupported(new int[]{2, 2}, false));
+        assertArrayEquals(new boolean[]{false, false}, RuinRules.unsupported(new int[]{1, 0}, true));
+    }
+
+    @Test void coverFollowsClimate() {
+        java.util.Set<String> dry = new java.util.HashSet<>(), wet = new java.util.HashSet<>(), snow = new java.util.HashSet<>();
+        for (int i = 0; i < 1000; i++) {
+            dry.add(String.valueOf(RuinRules.cover(RuinRules.Climate.DRY, RuinRules.Surface.SOIL, i / 1000.0)));
+            wet.add(String.valueOf(RuinRules.cover(RuinRules.Climate.JUNGLE, RuinRules.Surface.SOIL, i / 1000.0)));
+            snow.add(String.valueOf(RuinRules.cover(RuinRules.Climate.SNOWY, RuinRules.Surface.STONE, i / 1000.0)));
+        }
+        assertTrue(dry.contains("dead_bush") && dry.contains("sand") && !dry.contains("fern"), dry.toString());
+        assertTrue(wet.contains("fern") && wet.contains("moss_carpet") && !wet.contains("dead_bush"), wet.toString());
+        assertTrue(snow.contains("snow"), snow.toString());
+        assertTrue(RuinRules.density(RuinRules.Climate.JUNGLE) > 2 * RuinRules.density(RuinRules.Climate.DRY));
+    }
+}

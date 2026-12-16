@@ -1,0 +1,38 @@
+{
+  "mod_id": "tradewindlib",
+  "display_name": "Tradewind Lib",
+  "slug": "tradewind-lib",
+  "summary": "Shared library for the Tradewind village mods: where towns may start, bridges, ruins, palettes and the one currency seam. Adds no content of its own.",
+  "license_id": "MIT",
+  "version_from": "gradle.properties",
+  "jar": "build/libs/tradewind-lib-neoforge-1.21.1-{version}.jar",
+  "client_side": "required",
+  "server_side": "required",
+  "modrinth_categories": [
+    "library"
+  ],
+  "curseforge_categories": [
+    "Library"
+  ],
+  "dependencies": [],
+  "links": {
+    "source": "https://github.com/connerkward/tradewind-lib",
+    "issues": "https://github.com/connerkward/tradewind-lib/issues"
+  },
+  "listing": {
+    "modrinth": "publish/MODRINTH.md",
+    "curseforge": "publish/CURSEFORGE.md",
+    "changelog": "publish/CHANGELOG.md",
+    "icon": "publish/icon.png",
+    "banner": "publish/banner.png"
+  },
+  "gallery": [],
+  "export": {
+    "exclude": [
+      "build/**",
+      "run/**",
+      ".gradle/**"
+    ],
+    "jar_exclude": []
+  }
+}
