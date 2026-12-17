@@ -31,6 +31,16 @@ description='''The one currency seam: every Tradewind mod that pays, charges, pr
     ordering="NONE"
     side="BOTH"
 
+# Since Lib 0.6.0 Site.townSite returns null when the terrain refuses a canal-town site; Canal Towns before 0.7.4 dereference it
+# and crash chunk generation (NPE "site" is null, mm329-fullpack 2026-12-16). Refuse to load beside them.
+[[dependencies.${mod_id}]]
+    modId="tradewind_canal_villages"
+    type="incompatible"
+    reason="Canal Towns before 0.7.4 crash world generation with this Tradewind Lib (Site.townSite may return null). Update Canal Towns."
+    versionRange="(,0.7.4)"
+    ordering="NONE"
+    side="BOTH"
+
 [[mixins]]
     config="tradewind_lib.mixins.json"
 

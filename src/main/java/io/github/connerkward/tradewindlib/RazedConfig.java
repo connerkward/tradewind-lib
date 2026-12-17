@@ -17,12 +17,21 @@ public final class RazedConfig {
                      "its add-ons (windmill, water wheel, drawbridge, docks) as ruins too. Chosen per village start (world seed + start chunk). 0 = off.",
                      "Each Tradewind village mod also has its own on/off flag for its villages; any other village mod's villages count as ordinary.")
             .defineInRange("razedVillageShare", 0.25, 0.0, 1.0);
+    public static final ModConfigSpec.DoubleValue PORT_FACTOR = B
+            .comment("Towns with a port (harbour / port-town / water villages, canal towns with a harbour; decided from the structure id) are razed at razedVillageShare times this.",
+                     "0.2 = a 25% share becomes about 5%. 1 = ports are razed like any other village, 0 = never.")
+            .defineInRange("portRazedFactor", 0.2, 0.0, 1.0);
     public static final ModConfigSpec.ConfigValue<String> IDS = B
             .comment("Regex (find) of ordinary village structure ids eligible for razedVillageShare. Ids containing razed/ruin/abandon/burnt are never touched.")
             .define("razedVillageIds", ".*");
     public static final ModConfigSpec.DoubleValue CAMP = B
             .comment("Chance that a razed village also gets a small raider camp (vanilla pillager-outpost tents) beside it.")
             .defineInRange("razedVillageCampChance", 0.4, 0.0, 1.0);
+    public static final ModConfigSpec.IntValue STREAM_KEEP_BAND = B
+            .comment("Worlds with kept older-world chunks (data/keepmask_ground.bin): Streams Reflowing streams and lakes are not carved in chunks within this many",
+                     "chunks of a kept chunk. New terrain there is blended toward the kept terrain, which Streams' plan never sees, so its water hung in the air",
+                     "(gen8, 2026-12-16). 8 covers the whole blending range. 0 = off. No effect in worlds without kept chunks.")
+            .defineInRange("streamKeepBand", 8, 0, 32);
     public static final ModConfigSpec SPEC = B.build();
 
     private static volatile Pattern ids;

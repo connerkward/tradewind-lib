@@ -43,6 +43,13 @@ class RazedVillagesTest {
         assertTrue(RazedVillages.eligible("ctov:small/village_desert", true, Pattern.compile("^ctov:")));
     }
 
+    @Test void cliffVillagesCanBeOverlayRazedExceptTheIllagerVariant() {
+        assertTrue(RazedVillages.eligibleOwned("tradewind_cliff_villages:rugged_terrace", true));
+        assertTrue(RazedVillages.eligibleOwned("tradewind_cliff_villages:rugged_gorge", true));
+        assertFalse(RazedVillages.eligibleOwned("tradewind_cliff_villages:rugged_gorge_illager_razed", true));
+        assertTrue(RazedVillages.eligibleOwned("tradewind_canal_villages:canal_town", true));
+    }
+
     @Test void inhabitantPieces() {
         assertTrue(RazedVillages.inhabitant("Single[Left[minecraft:village/plains/villagers/unemployed]]"));
         assertTrue(RazedVillages.inhabitant("Single[Left[minecraft:village/common/iron_golem]]"));
@@ -56,7 +63,7 @@ class RazedVillagesTest {
     @Test void razeRulesStillRuinTheseBuildings() {
         int removed = 0;
         for (int i = 0; i < 2000; i++)
-            if (RuinRules.razeAct(RazedVillages.ruinSeed(9L, 3, 4), i, 70, i, RuinRules.Family.PLANKS, 5, RuinRules.RUINED, RuinRules.Climate.TEMPERATE) != RuinRules.Act.KEEP) removed++;
+            if (RuinRules.razeAct(RazedVillages.ruinSeed(9L, 3, 4), i, 70, i, RuinRules.Family.PLANKS, 6, RuinRules.RUINED, RuinRules.Climate.TEMPERATE) != RuinRules.Act.KEEP) removed++;
         assertTrue(removed > 200, "razed rules must change blocks, got " + removed);
     }
 

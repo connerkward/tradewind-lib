@@ -108,28 +108,34 @@ class RuinRulesTest {
         assertEquals(0.33, burntShare, 0.05);
     }
 
-    @Test void razeKeepsStoneFoundationDropsTimber() {
+    @Test void razeKeepsFoundationsAndDropsRoofsDoorsAndGlass() {
         for (int i = 0; i < 2000; i++) {
-            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.PLANKS, 3, RuinRules.RUINED, RuinRules.Climate.TEMPERATE));
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.PLANKS, 7, RuinRules.RUINED, RuinRules.Climate.TEMPERATE), "roof planks go");
             assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.DOOR, 1, RuinRules.BURNT, RuinRules.Climate.TEMPERATE));
-            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.LOG, 3, RuinRules.RUINED, RuinRules.Climate.TEMPERATE));
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.LOG, 9, RuinRules.RUINED, RuinRules.Climate.TEMPERATE), "log above any cap goes");
             assertNotEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.COBBLE, 0, RuinRules.RUINED, RuinRules.Climate.TEMPERATE));
             assertNotEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.STONE_BRICKS, 1, RuinRules.BURNT, RuinRules.Climate.TEMPERATE));
-            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.STONE_BRICKS, 8, RuinRules.RUINED, RuinRules.Climate.TEMPERATE), "stone above the stub height goes");
+            assertNotEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.LOG, 1, RuinRules.RUINED, RuinRules.Climate.TEMPERATE), "a post stays at the foot");
+            assertEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.STONE_BRICKS, 12, RuinRules.RUINED, RuinRules.Climate.TEMPERATE), "stone above the cap goes");
+            assertNotEquals(Act.REMOVE, RuinRules.razeAct(1L, i, 70, i, Family.STONE_BRICKS, 12, RuinRules.RUINED, RuinRules.Climate.TEMPERATE, true), "a retaining wall is never cut");
         }
     }
 
-    @Test void razeStoneStubsVaryAndBurntKeepsCharredLogStubs() {
-        int[] h = new int[5];
-        for (int i = 0; i < 3000; i++) h[RuinRules.stubHeight(7L, i, i * 3)]++;
-        for (int k = 0; k < 4; k++) assertTrue(h[k] > 100, "stub height " + k + " " + java.util.Arrays.toString(h));
-        int burnLogs = 0, ruinLogs = 0;
+    @Test void razeHeightsVarySmoothlyAndTimberKeepsPosts() {
+        int[] h = new int[9];
+        for (int i = 0; i < 3000; i++) h[RuinRules.stoneCap(7L, i, i * 3)]++;
+        for (int k = 1; k <= 5; k++) assertTrue(h[k] > 50, "stone cap " + k + " " + java.util.Arrays.toString(h));
+        // neighbouring columns break alike: a step of more than 2 between adjacent columns is rare (damage is per wall segment, not per column)
+        int jumps = 0, n = 0;
+        for (int x = 0; x < 200; x++) for (int z = 0; z < 200; z++) { n++; if (Math.abs(RuinRules.stoneCap(3L, x, z) - RuinRules.stoneCap(3L, x + 1, z)) > 2) jumps++; }
+        assertTrue(jumps < n / 20, "ragged columns: " + jumps + " of " + n);
+        int postsKept = 0, burnLogs = 0;
         for (int i = 0; i < 3000; i++) {
-            if (RuinRules.razeAct(7L, i, 70, i, Family.LOG, 2, RuinRules.BURNT, RuinRules.Climate.TEMPERATE) == Act.BURN) burnLogs++;
-            if (RuinRules.razeAct(7L, i, 70, i, Family.LOG, 2, RuinRules.RUINED, RuinRules.Climate.TEMPERATE) != Act.REMOVE) ruinLogs++;
+            if (RuinRules.razeAct(7L, i, 70, i * 5, Family.LOG, 2, RuinRules.RUINED, RuinRules.Climate.TEMPERATE) != Act.REMOVE) postsKept++;
+            if (RuinRules.razeAct(7L, i, 70, i * 5, Family.LOG, 1, RuinRules.BURNT, RuinRules.Climate.TEMPERATE) == Act.BURN) burnLogs++;
         }
-        assertTrue(burnLogs > 800 && burnLogs < 2200, "burnt log stubs " + burnLogs);
-        assertEquals(0, ruinLogs);
+        assertTrue(postsKept > 1500, "timber keeps posts at reduced height: " + postsKept);
+        assertTrue(burnLogs > 2400, "burnt posts are charred: " + burnLogs);
     }
 
     @Test void mossFollowsClimate() {

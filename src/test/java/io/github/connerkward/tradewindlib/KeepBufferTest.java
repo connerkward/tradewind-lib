@@ -42,4 +42,15 @@ class KeepBufferTest {
         assertFalse(KeepBuffer.veto(g(), 160, 160, 175, 175, 4, p, "special:town"));
         assertTrue(KeepBuffer.veto(g(), 160, 160, 175, 175, 4, p, "other:town"));
     }
+
+    /** MM-D556 Q273 A: a port town may face kept water; the town keeps its own pieces clear, the veto only refuses a box centred in a kept chunk. */
+    @Test void portTownFacesKeptWater() {
+        KeepGround g = g();   // kept chunk 10,10 = blocks 160..175
+        assertTrue(KeepBuffer.veto(g, 100, 160, 150, 175, 4, null, "tradewind_harbor_villages:port_town"), "the plain buffer refuses a town 10 blocks off");
+        assertFalse(KeepBuffer.facingVeto(g, 100, 160, 150, 175), "facing: 10 blocks off the kept chunk is allowed");
+        assertFalse(KeepBuffer.facingVeto(g, 100, 100, 200, 158), "a hull reaching round the kept chunk (no piece in it) is allowed");
+        assertTrue(KeepBuffer.facingVeto(g, 150, 150, 180, 180), "centred in the kept chunk");
+        assertTrue(KeepBuffer.PORT_TOWNS.matcher("tradewind_harbor_villages:port_town").find());
+        assertFalse(KeepBuffer.PORT_TOWNS.matcher("tradewind_canal_villages:canal_town").find());
+    }
 }

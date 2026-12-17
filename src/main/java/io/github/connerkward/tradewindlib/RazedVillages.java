@@ -14,6 +14,16 @@ public final class RazedVillages {
     /** Pieces whose template places a villager, zombie villager or iron golem (vanilla pools village/.../villagers/*, village/common/iron_golem; other village mods name theirs the same). */
     public static final Pattern INHABITANT = Pattern.compile("(?i)(villagers?/|golem|/(unemployed|nitwit|villager)\\b)");
 
+    /** Structure ids of towns that have, or get adopted as, a harbour (tradewind_harbor_villages port towns, ports-mod adoptPort targets: water / ocean / tidal villages, canal towns with a harbour). Decided from the id: the roll happens before any adoption. */
+    public static final Pattern PORT_ID = Pattern.compile("(?i)(port_town|harbou?r|seafarer|tidal|ocean_village|water_village|village_ocean|canal_town_harbou?r|:port)");
+
+    public static boolean portTown(String structureId) { return structureId != null && PORT_ID.matcher(structureId).find(); }
+
+    /** The razed share for this structure: the configured share, times {@code portFactor} for a town with a port. */
+    public static double effectiveShare(String structureId, double share, double portFactor) {
+        return portTown(structureId) ? share * Math.max(0, Math.min(1, portFactor)) : share;
+    }
+
     /** Same answer every time for one village start (world seed + start chunk). */
     public static boolean razed(long worldSeed, int chunkX, int chunkZ, double share) {
         if (share <= 0) return false;

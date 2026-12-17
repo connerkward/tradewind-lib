@@ -32,6 +32,50 @@ public final class RuinGrowth {
         boolean writable(int x, int y, int z);
         /** Does the terrain at this cell carry a block placed above it? (cell under a column that starts above the lowest layer) */
         boolean ground(int x, int y, int z);
+        /** Natural terrain (hillside stone, gravel, sand ...) inside the piece box: never razed, never removed by the support pass. Default: nothing is. */
+        default boolean keep(int x, int y, int z) { return false; }
+        /** May a street / floor block over a hollow be propped on fill down here (an empty cell inside the chunk, at most {@link #FILL_MAX} below the layer)? */
+        default boolean fillable(int x, int y, int z) { return false; }
+        /** A cell outside the writable region that continues the building (the next chunk of the same house box): its fabric is judged there, not here. */
+        default boolean beyond(int x, int y, int z) { return false; }
+        /** Building fabric of the raze: a solid block that is not natural terrain and may be written. */
+        default boolean fabric(int x, int y, int z) {
+            BlockState s = get(x, y, z);
+            return !s.isAir() && s.getFluidState().isEmpty() && writable(x, y, z) && !keep(x, y, z);
+        }
+        /** Does this non-fabric cell carry fabric touching it (terrain, a neighbouring structure, the next chunk of the building)? */
+        default boolean anchor(int x, int y, int z) {
+            return keep(x, y, z) || beyond(x, y, z) || (!writable(x, y, z) && bearing(get(x, y, z)));
+        }
+    }
+
+    /**
+     * Connection pass (the one support model of every razed building): fabric in the box (x0..z1) that is not 26-connected to an anchor is removed
+     * ({@link RuinRules#prune}). A street or deck over a void stays whole when it reaches ground at an end and goes completely when it does not.
+     * Returns how many blocks were removed.
+     */
+    public static int prune(Cells c, int x0, int y0, int z0, int x1, int y1, int z1) {
+        return RuinRules.prune(new RuinRules.Voxels() {
+            public boolean fabric(int x, int y, int z) { return c.fabric(x, y, z); }
+            public boolean anchor(int x, int y, int z) { return c.anchor(x, y, z); }
+            public void remove(int x, int y, int z) { c.set(x, y, z, AIR); }
+        }, x0, y0, z0, x1, y1, z1);
+    }
+
+    /** Deepest prop under a ground-level block that hangs over a ravine / cave mouth when the village is razed. */
+    public static final int FILL_MAX = 24;
+
+    /** Natural terrain block (what a hillside is made of), not village fabric: base stone, dirt, loose sand, gravel, clay, snow, mud, moss. Sandstone / terracotta are not listed (desert villages build with them). */
+    private static final java.util.Set<String> NATURAL = java.util.Set.of("stone", "granite", "diorite", "andesite", "tuff", "deepslate", "cobbled_deepslate", "dirt", "grass_block",
+            "podzol", "coarse_dirt", "rooted_dirt", "mycelium", "sand", "red_sand", "gravel", "clay", "snow_block", "powder_snow", "mud", "moss_block", "packed_ice", "ice",
+            "bedrock", "calcite", "dripstone_block", "blue_ice", "smooth_basalt", "basalt", "coal_ore", "iron_ore", "copper_ore", "gold_ore", "redstone_ore", "lapis_ore");
+    public static boolean natural(BlockState s) { return NATURAL.contains(RuinBlocks.idOf(s).replaceFirst("^minecraft:", "")) && RuinBlocks.idOf(s).startsWith("minecraft:"); }
+
+    /** Is this block ground-level street / floor material that should be propped, not deleted, when it hangs over a hollow? */
+    static boolean propped(BlockState s) {
+        RuinRules.Family f = RuinRules.family(RuinBlocks.idOf(s));
+        return f == RuinRules.Family.GRASS || f == RuinRules.Family.DIRT || f == RuinRules.Family.COBBLE || f == RuinRules.Family.STONE_BRICKS
+                || RuinBlocks.idOf(s).endsWith("gravel") || RuinBlocks.idOf(s).endsWith("_path");
     }
 
     public static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -78,33 +122,40 @@ public final class RuinGrowth {
         return s;
     }
 
-    /** Support pass and overgrowth for the building column (x, z) between yMin (the piece's lowest layer) and yMax. */
-    public static void column(Cells c, RuinRules.Climate cl, int variant, long seed, int x, int z, int yMin, int yMax) {
-        boolean burnt = variant == RuinRules.BURNT;
-        int n = yMax - yMin + 1;
-        int[] st = new int[n];
+    /** A street / floor over a ravine or cave mouth: prop it on fill down to real ground (a razed village is not a hole in the ground). Run before {@link #prune}. */
+    public static void fill(Cells c, int x, int z, int yMin, int yMax) {
         int first = -1;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i <= yMax - yMin; i++) {
             BlockState s = c.get(x, yMin + i, z);
-            if (s.isAir() || !s.getFluidState().isEmpty()) continue;
-            st[i] = bearing(s) ? 2 : 1;
-            if (first < 0) first = i;
+            if (!s.isAir() && s.getFluidState().isEmpty()) { first = i; break; }
         }
-        if (first < 0) return;
-        // blocks of this column start at `first`; cut the leading gap off and ask whether the terrain under the first carries
-        int[] col = java.util.Arrays.copyOfRange(st, first, n);
-        boolean groundBelow = c.ground(x, yMin + first - 1, z);   // the lowest layer too: a floor over water or a hollow does not stay
-        boolean[] gone = RuinRules.unsupported(col, groundBelow);
+        if (first != 0 || c.ground(x, yMin - 1, z) || !propped(c.get(x, yMin, z))) return;
+        int y = yMin - 1, depth = 0;
+        while (depth < FILL_MAX && c.fillable(x, y, z) && !c.ground(x, y, z)) { y--; depth++; }
+        if (c.ground(x, y, z) && depth > 0)
+            for (int yy = y + 1; yy < yMin; yy++) c.set(x, yy, z, yy >= yMin - 1 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState());
+    }
+
+    /** Overgrowth and rubble for the building column (x, z) between yMin (the piece's lowest layer) and yMax, after {@link #prune}. {@code debris}: a timber block this column lost (collapsed onto the floor), or null. */
+    public static void column(Cells c, RuinRules.Climate cl, int variant, long seed, int x, int z, int yMin, int yMax, BlockState debris) {
+        boolean burnt = variant == RuinRules.BURNT;
         int top = Integer.MIN_VALUE;
-        for (int i = 0; i < col.length; i++) {
-            int y = yMin + first + i;
-            if (gone[i]) { if (c.writable(x, y, z)) c.set(x, y, z, AIR); }
-            else if (col[i] != 0) top = y;
+        for (int y = yMax; y >= yMin; y--) {
+            BlockState s = c.get(x, y, z);
+            if (!s.isAir() && s.getFluidState().isEmpty()) { top = y; break; }
         }
         if (top == Integer.MIN_VALUE || !c.writable(x, top + 1, z)) return;
 
         BlockState topState = c.get(x, top, z);
         RuinRules.Family tf = RuinRules.family(RuinBlocks.idOf(topState));
+        // collapsed timber: a plank, slab or log of what this column lost lies on the floor (placed on the real top block, which must carry it)
+        if (debris != null && top - yMin <= 1 && sturdyTop(topState) && c.get(x, top + 1, z).isAir() && RuinRules.unit(seed, x, top, z, 45) < 0.16) {
+            BlockState d = debris;
+            if (d.hasProperty(BlockStateProperties.AXIS)) d = d.setValue(BlockStateProperties.AXIS, RuinRules.unit(seed, x, top, z, 46) < 0.5 ? Direction.Axis.X : Direction.Axis.Z);
+            if (d.hasProperty(BlockStateProperties.WATERLOGGED)) d = d.setValue(BlockStateProperties.WATERLOGGED, false);
+            c.set(x, top + 1, z, d);
+            return;
+        }
         // a razed floor of wood or bare dirt turns to biome ground
         if (top - yMin <= 1 && (RuinRules.isWood(tf) || tf == RuinRules.Family.DIRT || tf == RuinRules.Family.GRASS) && tf != RuinRules.Family.LOG && !burnt) {
             String g = RuinRules.groundPatch(cl, RuinRules.unit(seed, x, top, z, 40));

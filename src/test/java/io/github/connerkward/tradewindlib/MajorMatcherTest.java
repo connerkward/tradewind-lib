@@ -15,4 +15,16 @@ class MajorMatcherTest {
         assertNotSame(m, MajorMatcher.of(List.of("village")));
         assertEquals(-1, MajorMatcher.of(List.of("village")).priority("x:old_castle"));
     }
+
+    @Test void exemptIdsAreNotMajor() {
+        MajorMatcher m = MajorMatcher.of(List.of("village"));
+        assertEquals(0, m.priority("tradewind_cliff_villages:rugged_gorge"));
+        boolean[] on = {true};
+        MajorMatcher.exempt("tradewind_cliff_villages:rugged_mine", () -> on[0]);
+        assertEquals(-1, m.priority("tradewind_cliff_villages:rugged_mine"), "exempt while the flag is on");
+        assertEquals(0, m.priority("tradewind_cliff_villages:rugged_gorge"), "other ids of the namespace keep their rank");
+        on[0] = false;
+        MajorMatcher.exempt("tradewind_cliff_villages:rugged_mine", () -> on[0]);
+        assertEquals(0, m.priority("tradewind_cliff_villages:rugged_mine"), "flag off: ranked again");
+    }
 }

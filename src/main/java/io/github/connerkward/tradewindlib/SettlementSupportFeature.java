@@ -70,6 +70,8 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
         Map<String, StructureStart> starts = new HashMap<>();
         TreeSet<String> ids = new TreeSet<>();
         int gravity = 0, filled = 0, capped = 0;
+        java.util.Set<StructureStart> bankStarts = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (int pass = 0; pass < 2; pass++)
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 ChunkPos cp = new ChunkPos(here.x + dx, here.z + dz);
@@ -77,6 +79,10 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
                 try {
                     chunk = level.getChunk(cp.x, cp.z, ChunkStatus.CARVERS);
                 } catch (RuntimeException e) {
+                    continue;
+                }
+                if (pass == 1) {   // the river bank (MM-D557), once every start of the 3x3 is known: a bank reaches into chunks no piece touches
+                    if (!bankStarts.isEmpty()) bank(level, cp, bankStarts, ids);
                     continue;
                 }
                 Map<Structure, LongSet> all = chunk.getAllReferences();
@@ -103,6 +109,7 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
                             }
                         });
                         if (start == null || !start.isValid()) continue;
+                        if (VillageBank.bankable(id.toString())) bankStarts.add(start);
                         for (StructurePiece p : start.getPieces()) {
                             BoundingBox b = p.getBoundingBox();
                             if (b.maxX() + MARGIN < cp.getMinBlockX() || b.minX() - MARGIN > cp.getMaxBlockX()
@@ -126,6 +133,40 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
             TradewindLib.LOGGER.info("[canaltowns] settlement support: chunk {} {} and neighbours ({}): {} unsupported gravity blocks, {} blocks filled with stone{}",
                     here.x, here.z, String.join(", ", ids), gravity, filled, capped > 0 ? ", " + capped + " fills stopped at " + maxDepth() : "");
         return gravity > 0;
+    }
+
+    private static void bank(WorldGenLevel level, ChunkPos cp, java.util.Set<StructureStart> starts, java.util.Set<String> ids) {
+        List<VillageBank.Box> near = new ArrayList<>();
+        int r = VillageBank.POCKET_REACH;
+        for (StructureStart st : starts) for (StructurePiece p : st.getPieces()) {
+            if (p instanceof RuinPiece) continue;   // the razed overlay's box is the whole village: no ground of its own
+            BoundingBox b = p.getBoundingBox();
+            if (b.maxX() + r < cp.getMinBlockX() || b.minX() - r > cp.getMaxBlockX() || b.maxZ() + r < cp.getMinBlockZ() || b.minZ() - r > cp.getMaxBlockZ()) continue;
+            near.add(new VillageBank.Box(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(),
+                    p instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe
+                            && pe.getElement().getProjection() == net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.TERRAIN_MATCHING));
+        }
+        if (near.isEmpty()) return;
+        List<int[]> boxes = new ArrayList<>();
+        for (StructureStart st : starts) {
+            BoundingBox b = st.getBoundingBox();
+            boxes.add(new int[]{b.minX(), b.minZ(), b.maxX(), b.maxZ(), b.minY() - 16, Math.min(b.maxY(), 100)});
+        }
+        VillageBank.NoiseDry dry = null;
+        if (level instanceof WorldGenRegion region) {
+            var src = region.getLevel().getChunkSource();
+            var gen = src.getGenerator();
+            var rs = src.randomState();
+            dry = (x, z, waterY) -> {
+                int floor = gen.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, rs);
+                int surf = gen.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, rs);
+                return surf == floor && floor - 1 >= waterY;
+            };
+        }
+        int[] k = VillageBank.apply(level, cp, near, boxes, dry, io.github.connerkward.tradewindlib.streams.StreamsPlans.current());
+        if (k[0] + k[1] + k[2] > 0)
+            TradewindLib.LOGGER.info("[canaltowns] village bank: chunk {} {} ({}): {} columns filled under pieces, {} bank, {} quay",
+                    cp.x, cp.z, String.join(", ", ids), k[0], k[1], k[2]);
     }
 
     /** Fills under every unsupported gravity block in one chunk's box columns: {gravity blocks, blocks filled, capped}. */

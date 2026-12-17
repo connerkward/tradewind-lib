@@ -40,12 +40,8 @@ public abstract class StructureGenerateMixin {
         if (start == null || !start.isValid()) return;
         try {
             Structure self = (Structure) (Object) this;
-            String why = StartVeto.check(access, gen, biomes, rs, seed, cp, self, start::getBoundingBox, lha);
-            if (why != null) {
-                var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
-                TradewindLib.LOGGER.info("start veto: {} at {} {}", key, start.getBoundingBox().getCenter(), why);   // why ends with [rule=...; blocker=<structure id@chunks | kept-area | ->]
-                cir.setReturnValue(StructureStart.INVALID_START);
-            }
+            StructureStart out = StartVeto.guard(access, gen, biomes, rs, seed, cp, self, start, lha);
+            if (out != start) cir.setReturnValue(out);
         } catch (RuntimeException e) {
             TradewindLib.LOGGER.warn("start veto skipped: {}", e.toString());
         }

@@ -27,9 +27,29 @@ public final class MajorMatcher {
         return m;
     }
 
-    /** Same result as {@link MajorSpacing#priority} on the compiled patterns, cached per id. */
+    /** Same result as {@link MajorSpacing#priority} on the compiled patterns, cached per id; -1 (not major) for an exempt id. */
     public int priority(String id) {
-        return cache.computeIfAbsent(id, k -> MajorSpacing.priority(patterns, k));
+        return cache.computeIfAbsent(id, k -> exempt(k) ? -1 : MajorSpacing.priority(patterns, k));
+    }
+
+    private static final Map<String, java.util.function.BooleanSupplier> EXEMPT = new ConcurrentHashMap<>();
+
+    /**
+     * Structure ids starting with {@code idPrefix} take no part in major-structure spacing while {@code on} reads true: never vetoed, never a rival.
+     * A village mod registers this for structures that must not be thinned by their neighbours (cliff-villages mining towns, MM-D555, while testing).
+     */
+    public static void exempt(String idPrefix, java.util.function.BooleanSupplier on) {
+        EXEMPT.put(idPrefix, on);
+        MajorMatcher m = current;
+        if (m != null) m.cache.clear();
+    }
+
+    static boolean exempt(String id) {
+        for (var e : EXEMPT.entrySet()) {
+            if (!id.startsWith(e.getKey())) continue;
+            try { if (e.getValue().getAsBoolean()) return true; } catch (IllegalStateException ex) { return true; }
+        }
+        return false;
     }
 
     public List<Pattern> patterns() { return patterns; }

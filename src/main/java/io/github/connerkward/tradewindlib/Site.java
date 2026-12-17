@@ -147,6 +147,13 @@ public final class Site {
      */
     public static final int FINE_MAX = 64;
 
+    /** one line per refusal of the fine test, naming the rule and its numbers (the canal-towns site scan logs them, so "0 sites" always has a cause) */
+    public static volatile java.util.function.Consumer<String> REJECTS = m -> {};
+    private static Site no(Coarse c, String rule, String why) {
+        REJECTS.accept("site fine at u " + c.u0() + " perp " + c.perp0() + ": reject " + rule + " " + why);
+        return null;
+    }
+
     public static Site fine(Coarse c, Columns cols, int sea, SiteRules.Knobs k, boolean flat) {
         int waterY = Integer.MIN_VALUE, runStart = Integer.MIN_VALUE, bank = Integer.MIN_VALUE;
         for (int d = -36; d <= 48; d += 2) {
@@ -160,8 +167,8 @@ public final class Site {
                 bank = d;
             }
         }
-        if (runStart == Integer.MIN_VALUE || bank == Integer.MIN_VALUE) return null;
-        if (!SiteRules.waterYOk(waterY, sea, k)) return null;                // sea-level rivers only (relaxed: perched rivers up to perchedRiverMaxY)
+        if (runStart == Integer.MIN_VALUE || bank == Integer.MIN_VALUE) return no(c, "F1 river-in-noise", "no water run with a bank in the noise heights across the biome river (run " + runStart + ", bank " + bank + ")");
+        if (!SiteRules.waterYOk(waterY, sea, k)) return no(c, "F2 water-level", "water surface y " + waterY + " (sea " + sea + ", perched max " + k.perchedMaxY() + ")");                // sea-level rivers only (relaxed: perched rivers up to perchedRiverMaxY)
         // refine the bank to the block
         int bankBlock = bank;
         for (int d = bank - 1; d > bank - 2; d--) {
@@ -170,18 +177,27 @@ public final class Site {
             if (!pr.water()) bankBlock = d; else break;
         }
         int width = bankBlock - runStart;
-        if (!SiteRules.widthOk(width, k)) return null;
+        if (!SiteRules.widthOk(width, k)) return no(c, "F3 width", "river " + width + " wide (min " + k.minWidth() + ")");
         int ox = c.alongX() ? c.u0() : c.perp0() + c.vSign() * bankBlock;
         int oz = c.alongX() ? c.perp0() + c.vSign() * bankBlock : c.u0();
         Site s = new Site(c.alongX(), c.vSign(), ox, oz, waterY, width, SiteRules.coastal(c.ocean(), SiteRules.estuary(c.rivers(), c.ocean(), k)));
         if (!flat) return s;
         // flatness of the platform (u -48..48, v 4..64), 5 x 4 probes: land, water+0..+10
-        int bad = 0;
-        for (int u = -48; u <= 48; u += 24) for (int v = 6; v <= 60; v += 18) {
+        int bad = 0, wet = 0, total = 0;
+        boolean[][] grid = new boolean[SiteRules.PU][SiteRules.PV];
+        for (int iu = 0; iu < SiteRules.PU; iu++) for (int iv = 0; iv < SiteRules.PV; iv++) {
+            int u = -48 + 24 * iu, v = 6 + 18 * iv;
             Probe pr = cols.at(s.x(u, v), s.z(u, v));
+            total++;
+            if (pr.water()) { wet++; grid[iu][iv] = true; }
             if (SiteRules.probeBad(pr.water(), pr.top(), waterY, k)) bad++;
         }
-        if (!SiteRules.bankOk(bad, k)) return null;
+        if (!SiteRules.bankOk(bad, k)) return no(c, "F4 platform-flat", bad + " of " + total + " platform probes are not land at water+0.." + k.riseMax() + " (max " + k.badMax() + ")");
+        if (!SiteRules.platformWaterOk(grid, s.coastal)) {
+            StringBuilder g = new StringBuilder();
+            for (int iv = 0; iv < SiteRules.PV; iv++) { for (int iu = 0; iu < SiteRules.PU; iu++) g.append(grid[iu][iv] ? 'W' : '.'); g.append(iv + 1 < SiteRules.PV ? "/" : ""); }
+            return no(c, "F5 platform-water", wet + " of " + total + " platform probes are water, rows away from the bank " + g + " (coastal " + s.coastal + "): water spans the pad");
+        }   // the paved platform would dam the river / bay mouth
         return s;
     }
 
@@ -220,11 +236,11 @@ public final class Site {
     }
 
     /**
-     * Real generation's fine siting of a town the biomes accepted: the noise-tuned site (at most {@value #FINE_MAX} columns), or, when the terrain
-     * refuses it, the biome site (the lazy layout's own bank test may still drop the start, as it always could).
+     * Real generation's fine siting of a town the biomes accepted: the noise-tuned site (at most {@value #FINE_MAX} columns). Null when the terrain
+     * refuses it: no town (it used to fall back to the biome-only site, which is where platforms spanning a whole river came from; the river
+     * is carved after the noise, so the biome site cannot see where the water really is).
      */
     public static Site townSite(Structure.GenerationContext ctx, Coarse c) {
-        Site s = fine(c, columns(ctx), ctx.chunkGenerator().getSeaLevel(), knobs(), true);
-        return s != null ? s : c.site(ctx.chunkGenerator().getSeaLevel());
+        return fine(c, columns(ctx), ctx.chunkGenerator().getSeaLevel(), knobs(), true);
     }
 }

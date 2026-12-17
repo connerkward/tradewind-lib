@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "io.github.connerkward.tradewindlib.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["StructureGenerateMixin", "StructurePlacementAccessor", "RazeMixin"],
+  "mixins": ["StructureGenerateMixin", "StructurePlacementAccessor", "RazeMixin", "StructureAttachMixin", "DiskShieldMixin", "StreamsKeepBandMixin", "StreamsSupportMixin"],
   "injectors": { "defaultRequire": 0 }
 }

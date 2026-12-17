@@ -134,15 +134,4 @@ class MajorSpacingTest {
         assertEquals("rival", MajorSpacing.blocker(own, java.util.List.of(r), 4, 4).entry().id());
         assertNull(MajorSpacing.blocker(own, java.util.List.of(new MajorSpacing.Rival(e(0, 1, "rival", false), 9)), 4, 4));
     }
-    @Test void siteProblem() {
-        // flat dry
-        assertNull(StartVeto.siteProblem(0, 0, 64, 63, 40, 0.3, (x, z) -> 70, (x, z) -> 70));
-        // mountain flank: 60 blocks of relief
-        assertNotNull(StartVeto.siteProblem(0, 0, 64, 63, 40, 0.3, (x, z) -> 70 + x / 2, (x, z) -> 70 + x / 2));
-        // gentle slope, 30 blocks: kept
-        assertNull(StartVeto.siteProblem(0, 0, 64, 63, 40, 0.3, (x, z) -> 70 + x / 4, (x, z) -> 70 + x / 4));
-        // a lake over the west 2 of 5 columns of the grid (40%): vetoed; a pond over 1 of 5 (20%): kept
-        assertNotNull(StartVeto.siteProblem(0, 0, 64, 63, 40, 0.3, (x, z) -> x < -10 ? 50 : 70, (x, z) -> x < -10 ? 63 : 70));
-        assertNull(StartVeto.siteProblem(0, 0, 64, 63, 40, 0.3, (x, z) -> x < -40 ? 50 : 70, (x, z) -> x < -40 ? 63 : 70));
-    }
 }

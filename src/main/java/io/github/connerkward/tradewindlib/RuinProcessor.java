@@ -77,18 +77,39 @@ public final class RuinProcessor extends StructureProcessor {
         if (map.isEmpty()) return processed;
         final int fx0 = minX, fy0 = baseY != null ? baseY : minY, fz0 = minZ, fx1 = maxX, fy1 = maxY, fz1 = maxZ;
         RuinRules.Climate climate = RuinGrowth.climate(level, new BlockPos((minX + maxX) / 2, minY, (minZ + maxZ) / 2));
-        // 1. per block: raze rule against the height above the lowest layer
+        // 1. per block: raze rule against the height above the column's own lowest block (the ruin model, RuinRules)
         List<StructureBlockInfo> all = new ArrayList<>(map.values());
+        final int w = fx1 - fx0 + 1, dd = fz1 - fz0 + 1;
+        int[] lowest = new int[w * dd];
+        java.util.Arrays.fill(lowest, Integer.MIN_VALUE);
+        for (StructureBlockInfo i : all) { int ci = (i.pos().getX() - fx0) * dd + (i.pos().getZ() - fz0); lowest[ci] = lowest[ci] == Integer.MIN_VALUE ? i.pos().getY() : Math.min(lowest[ci], i.pos().getY()); }
+        boolean[] sup = new boolean[w * dd];
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+        for (int ci = 0; ci < sup.length; ci++) if (lowest[ci] != Integer.MIN_VALUE) {
+            int gx = fx0 + ci / dd, gz = fz0 + ci % dd;
+            sup[ci] = !level.hasChunk(gx >> 4, gz >> 4) || RuinGrowth.bearing(level.getBlockState(q.set(gx, lowest[ci] - 1, gz)));
+        }
+        int[] bases = RuinRules.columnBases(w, dd, lowest, sup);
+        Map<Long, Integer> colBase = new java.util.HashMap<>();
+        for (int ci = 0; ci < bases.length; ci++) if (bases[ci] != Integer.MIN_VALUE) colBase.put(((long) (fx0 + ci / dd) << 32) ^ ((fz0 + ci % dd) & 0xFFFFFFFFL), baseY != null ? baseY : bases[ci]);
+        all.sort(java.util.Comparator.comparingInt((StructureBlockInfo i) -> i.pos().getX()).thenComparingInt(i -> i.pos().getZ()).thenComparingInt(i -> i.pos().getY()));
+        long cutCol = Long.MIN_VALUE;   // column whose load-bearing block was removed: everything above it goes too
+        long prevCol = Long.MIN_VALUE; int prevY = Integer.MIN_VALUE; boolean prevStruct = false;
         for (StructureBlockInfo i : all) {
             BlockPos p = i.pos();
+            long ck = ((long) p.getX() << 32) ^ (p.getZ() & 0xFFFFFFFFL);
             RuinRules.Family f = RuinRules.family(RuinBlocks.idOf(i.state()));
-            RuinRules.Act a = RuinRules.razeAct(seed, p.getX(), p.getY(), p.getZ(), f, p.getY() - fy0, variant, climate);
+            int cb = colBase.get(ck);
+            boolean hanging = p.getY() > cb && !(prevCol == ck && prevY == p.getY() - 1 && prevStruct);   // the cell below was open
+            prevCol = ck; prevY = p.getY(); prevStruct = RuinRules.structural(f);
+            RuinRules.Act a = cutCol == ck ? RuinRules.Act.REMOVE : RuinRules.razeAct(seed, p.getX(), p.getY(), p.getZ(), f, p.getY() - cb, variant, climate, false, hanging);
+            if (a == RuinRules.Act.REMOVE && RuinRules.structural(f)) cutCol = ck;
             if (a == RuinRules.Act.KEEP) continue;
             BlockState n = RuinBlocks.apply(a, f, i.state());
             if (n.isAir()) map.remove(p.asLong());
             else if (n != i.state()) map.put(p.asLong(), new StructureBlockInfo(p, n, i.nbt()));
         }
-        // 2. per column: support pass, overgrowth (cells outside the template's box are not written)
+        // 2. connection pass (what the template itself left hanging goes), 3. per column: overgrowth (cells outside the template's box are not written)
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         RuinGrowth.Cells cells = new RuinGrowth.Cells() {
             public BlockState get(int x, int y, int z) { StructureBlockInfo i = map.get(m.set(x, y, z).asLong()); return i == null ? RuinGrowth.AIR : i.state(); }
@@ -101,10 +122,14 @@ public final class RuinProcessor extends StructureProcessor {
                 if (!level.hasChunk(x >> 4, z >> 4)) return true;
                 return RuinGrowth.bearing(level.getBlockState(m.set(x, y, z)));
             }
+            public boolean fabric(int x, int y, int z) { return map.containsKey(m.set(x, y, z).asLong()) && (writable == null || writable.test(new BlockPos(x, y, z))); }
+            public boolean beyond(int x, int y, int z) { return writable != null && !writable.test(new BlockPos(x, y, z)); }   // outside the chunk being generated: judged with its own chunk
+            public boolean anchor(int x, int y, int z) { return beyond(x, y, z) || (!map.containsKey(m.set(x, y, z).asLong()) && ground(x, y, z)); }
         };
+        RuinGrowth.prune(cells, fx0, fy0, fz0, fx1, fy1 + 2, fz1);
         java.util.Set<Long> cols = new java.util.LinkedHashSet<>();
         for (StructureBlockInfo i : all) cols.add(((long) i.pos().getX() << 32) ^ (i.pos().getZ() & 0xFFFFFFFFL));
-        for (long c : cols) RuinGrowth.column(cells, climate, variant, seed, (int) (c >> 32), (int) c, fy0, fy1 + 2);
+        for (long c : cols) RuinGrowth.column(cells, climate, variant, seed, (int) (c >> 32), (int) c, colBase.get(c), fy1 + 2, null);
         List<StructureBlockInfo> out = new ArrayList<>(keep);
         out.addAll(map.values());
         return out;

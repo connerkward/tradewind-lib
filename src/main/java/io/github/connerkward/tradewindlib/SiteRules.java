@@ -35,6 +35,32 @@ public final class SiteRules {
 
     public static boolean bankOk(int bad, Knobs k) { return bad <= k.badMax(); }
 
+    /** the platform probe grid: u -48..48 step 24 (5 columns along the river), v 6..60 step 18 (4 rows away from the bank) */
+    public static final int PU = 5, PV = 4;
+
+    /**
+     * The platform must not dam the river: water probes on it are fine unless water SPANS it. {@code wet[iu][iv]} is the probe grid ({@link #PU} x {@link #PV}).
+     * Refused: a row of probes along the river that is (nearly) all water ({@code PU - 1} of {@code PU}: the river or a bay mouth runs the full width of the
+     * pad, gen7 canal_town_razed at -601,1226), a column that is all water (a channel cuts the pad from the bank to its far edge), or more than a quarter of
+     * all probes (a quarter, a third at a coastal site). A stray probe or two (a pond, a creek bend, the cove edge) is not a dam: the town cuts its own canal
+     * slots through the pad. The first version refused ANY water probe inland, and on gen7 that left no canal town within 3000 blocks.
+     */
+    public static boolean platformWaterOk(boolean[][] wet, boolean coastal) {
+        int total = 0, n = 0;
+        for (int iu = 0; iu < PU; iu++) {
+            int col = 0;
+            for (int iv = 0; iv < PV; iv++) if (wet[iu][iv]) { col++; n++; }
+            if (col == PV) return false;
+            total += PV;
+        }
+        for (int iv = 0; iv < PV; iv++) {
+            int row = 0;
+            for (int iu = 0; iu < PU; iu++) if (wet[iu][iv]) row++;
+            if (row >= PU - 1) return false;
+        }
+        return n <= total * (coastal ? 0.35 : 0.25);
+    }
+
     /** The town is flagged coastal (style / T3 harbour cap): the sea is near, or the site is an estuary. */
     public static boolean coastal(int ocean, boolean estuary) { return ocean >= 2 || estuary; }
 

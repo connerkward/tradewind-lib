@@ -31,6 +31,10 @@ public final class RazedTowns {
         double share();
         Pattern ids();
         double camp();
+        /** Multiplier of the razed share for a town with a port (config portRazedFactor, default 0.2). */
+        default double portFactor() {
+            try { return RazedConfig.PORT_FACTOR.get(); } catch (IllegalStateException e) { return 0.2; }   // config not loaded yet (tests, early calls)
+        }
     }
 
     private static final Map<String, BooleanSupplier> OWNERS = new ConcurrentHashMap<>();
@@ -58,6 +62,11 @@ public final class RazedTowns {
 
     /** Pure decision (unit-tested): is a village start of {@code structureId} at chunk (cx, cz) razed under these settings? */
     static boolean decide(boolean master, double share, Pattern ids, Boolean ownerFlag, boolean villageTagged, long seed, int cx, int cz, String structureId) {
+        return decide(master, share, 1.0, ids, ownerFlag, villageTagged, seed, cx, cz, structureId);
+    }
+
+    static boolean decide(boolean master, double share, double portFactor, Pattern ids, Boolean ownerFlag, boolean villageTagged, long seed, int cx, int cz, String structureId) {
+        share = RazedVillages.effectiveShare(structureId, share, portFactor);
         if (!master || share <= 0) return false;
         boolean ok = ownerFlag != null ? RazedVillages.eligibleOwned(structureId, ownerFlag) : RazedVillages.eligible(structureId, villageTagged, ids);
         return ok && RazedVillages.razed(seed, cx, cz, share);
@@ -66,7 +75,7 @@ public final class RazedTowns {
     /** The roll used by the overlay itself (structure id and village tag known). */
     public static boolean razedStart(long seed, int cx, int cz, String structureId, boolean villageTagged) {
         Settings s = settings();
-        return decide(s.master(), s.share(), s.ids(), ownerFlag(structureId), villageTagged, seed, cx, cz, structureId);
+        return decide(s.master(), s.share(), s.portFactor(), s.ids(), ownerFlag(structureId), villageTagged, seed, cx, cz, structureId);
     }
 
     /**
@@ -76,7 +85,7 @@ public final class RazedTowns {
     public static boolean isRazedStart(long seed, int cx, int cz, String structureId) {
         try {
             Settings s = settings();
-            if (structureId == null) return s.master() && s.share() > 0 && RazedVillages.razed(seed, cx, cz, s.share());
+            if (structureId == null) return s.master() && s.share() > 0 && RazedVillages.razed(seed, cx, cz, s.share());   // unknown id: assumed not a port
             return razedStart(seed, cx, cz, structureId, true);
         } catch (IllegalStateException e) {
             return false;   // config not loaded yet

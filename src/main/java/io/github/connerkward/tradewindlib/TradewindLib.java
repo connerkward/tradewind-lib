@@ -52,8 +52,17 @@ public final class TradewindLib {
         NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> {
             KeepGround g = KeepGround.load(e.getServer().getWorldPath(LevelResource.ROOT));
             KeepGround.setCurrent(g);
+            boolean sr = net.neoforged.fml.ModList.get().isLoaded("streamsreflowing");
+            io.github.connerkward.tradewindlib.streams.StreamsPlans.init(e.getServer().getWorldPath(LevelResource.ROOT), sr, () -> e.getServer().overworld());
+            LOGGER.info("streams plan: {}", io.github.connerkward.tradewindlib.streams.StreamsPlans.current().name());
             LOGGER.info("keep-ground table (MM-D507): {}", g == null ? "none in this world, keepAreaBuffer off" : g.size() + " kept chunks");
+            if (g != null && sr) LOGGER.info("streams keep band: Streams Reflowing features skipped within {} chunks of the keep (streamKeepBand; 0 = off)", RazedConfig.STREAM_KEEP_BAND.get());
         });
-        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> KeepGround.setCurrent(null));
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
+            long n = io.github.connerkward.tradewindlib.streams.StreamsKeepBand.SKIPPED.getAndSet(0);
+            if (n > 0) LOGGER.info("streams keep band: {} Streams feature placements skipped this run", n);
+            long w = io.github.connerkward.tradewindlib.streams.StreamsSupport.DROPPED.getAndSet(0);
+            if (w > 0) LOGGER.info("streams support: {} Streams water writes over air dropped this run", w);
+            KeepGround.setCurrent(null); io.github.connerkward.tradewindlib.streams.StreamsPlans.clear(); });
     }
 }

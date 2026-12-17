@@ -40,7 +40,7 @@ public final class RuinRules {
         return false;
     }
 
-    private static final List<String> MASONRY_WORDS = List.of("stone", "brick", "cobble", "andesite", "diorite", "granite", "deepslate", "sandstone", "tuff", "mud_");
+    private static final List<String> MASONRY_WORDS = List.of("stone", "brick", "cobble", "andesite", "diorite", "granite", "deepslate", "sandstone", "tuff", "mud_", "terracotta", "concrete");
 
     public static Family family(String id) {
         String p = id.substring(id.indexOf(':') + 1);
@@ -131,23 +131,91 @@ public final class RuinRules {
     }
 
 
-    // ---- raze: ruined / burnt buildings are cut down to their foundations ---------------------------------------------
+    // ---- raze: the one ruin model ----------------------------------------------------------------------------------------
+    //
+    // A ruin is built bottom-up from what survives. Damage is a smooth field over the ground plan (regional lattice 7 blocks x fine lattice 3 blocks),
+    // so neighbouring columns break alike: a wall segment, not a column, is the unit. Per column the field gives a survival height per material
+    // (stone walls, timber walls, posts); everything at or below it stays, everything above it goes. Nothing is removed below a kept block, so the
+    // result is supported by construction; {@link RuinGrowth#prune} only catches what the source building itself left hanging.
+    // Heights are counted from the column's own base (the lowest block of the building in that column), not from a box minimum.
 
     public static boolean isStone(Family f) {
         return switch (f) { case STONE_BRICKS, COBBLE, STONE_STAIRS, STONE_SLAB, STONE_WALL, STONE, MASONRY -> true; default -> false; };
     }
 
-    /** Wall stub height above the two foundation layers for the column (0..4): varied, neighbouring columns alike. */
-    public static int stubHeight(long seed, int x, int z) {
-        double r = unit(seed, x >> 1, 0, z >> 1, 21) * 0.6 + unit(seed, x, 0, z, 22) * 0.4;
-        return r < 0.3 ? 0 : r < 0.6 ? 1 : r < 0.82 ? 2 : r < 0.95 ? 3 : 4;
+    /** Load-bearing material: when a column loses one of these to the caps, everything above it in that column goes too (stone never hangs over removed timber). */
+    public static boolean structural(Family f) {
+        return isStone(f) || f == Family.LOG || f == Family.PLANKS || f == Family.WOOD_STAIRS || f == Family.WOOD_SLAB;
     }
 
-    /** Charred log stub above the foundation for the column (0 = none, else 1..4); about half the columns keep one. */
-    public static int logStub(long seed, int x, int z) {
-        double r = unit(seed, x, 0, z, 23);
-        return r < 0.5 ? 0 : 1 + (int) ((r - 0.5) * 8);
+    /**
+     * Column bases of a building footprint (w x d, index x * d + z). {@code lowest[i]}: y of the column's lowest building block (Integer.MIN_VALUE = none);
+     * {@code supported[i]}: the cell under it carries (terrain). A supported column is its own base; a column that hangs (an eave, a balcony, a span over a
+     * void) takes the lowest base among supported columns within 2 blocks, so an overhang is judged by the wall it hangs from, not as its own floor.
+     * With no supported column near it, a hanging column keeps its own lowest block (a street over a ravine is its own floor).
+     */
+    public static int[] columnBases(int w, int d, int[] lowest, boolean[] supported) {
+        int[] out = new int[lowest.length];
+        for (int x = 0; x < w; x++) for (int z = 0; z < d; z++) {
+            int i = x * d + z;
+            out[i] = lowest[i];
+            if (lowest[i] == Integer.MIN_VALUE || supported[i]) continue;
+            int best = Integer.MAX_VALUE;
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                int ax = x + dx, az = z + dz;
+                if (ax < 0 || az < 0 || ax >= w || az >= d) continue;
+                int j = ax * d + az;
+                if (lowest[j] != Integer.MIN_VALUE && supported[j]) best = Math.min(best, lowest[j]);
+            }
+            if (best != Integer.MAX_VALUE && best <= lowest[i]) out[i] = best;
+        }
+        return out;
     }
+
+    /** Smooth 0..1 value noise at (x, z): bilinear, smoothstepped, lattice {@code cell} blocks. Chunk-order independent (pure function of position). */
+    static double smooth(long seed, int salt, int x, int z, int cell) {
+        int ix = Math.floorDiv(x, cell), iz = Math.floorDiv(z, cell);
+        double fx = (double) Math.floorMod(x, cell) / cell, fz = (double) Math.floorMod(z, cell) / cell;
+        fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+        double a = unit(seed, ix, 0, iz, salt), b = unit(seed, ix + 1, 0, iz, salt), c = unit(seed, ix, 0, iz + 1, salt), d = unit(seed, ix + 1, 0, iz + 1, salt);
+        return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+    }
+
+    private static double rawSurvival(long seed, int x, int z) {
+        double s = 0.65 * smooth(seed, 31, x, z, 7) + 0.35 * smooth(seed, 32, x, z, 3);
+        return Math.max(0, Math.min(1, (s - 0.5) * 2.8 + 0.55));
+    }
+
+    private static double minSurvival(long seed, int x, int z, int r) {
+        double m = 1;
+        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) m = Math.min(m, rawSurvival(seed, x + dx, z + dz));
+        return m;
+    }
+
+    /**
+     * How much of the building survives at this column, 0 (flattened) .. 1 (shell standing): regional (about house-sized zones) and fine (wall segments),
+     * then the minimum over the 3x3 columns around, so a kept course always has kept neighbours on every side: a post never stands alone, and every cap
+     * below is monotone in this value.
+     */
+    public static double survival(long seed, int x, int z) { return minSurvival(seed, x, z, 1); }
+
+    private static int stoneCapOf(double s) { return 1 + (int) Math.round(s * 4 + (s > 0.8 ? (s - 0.8) * 15 : 0)); }
+    private static int timberCapOf(double s) { return (int) Math.round(s * 2.4) + (s > 0.8 ? 2 : 0); }
+
+    /** Highest kept height (blocks above the column base) of masonry walls: 1 (foundation only) .. 8 (a shell). */
+    public static int stoneCap(long seed, int x, int z) { return stoneCapOf(survival(seed, x, z)); }
+
+    /** Highest kept height of timber walls (planks, stairs, slabs, fences): 0 (floor only) .. 4 (a shell, roof gone). */
+    public static int timberCap(long seed, int x, int z) { return timberCapOf(survival(seed, x, z)); }
+
+    /** Highest kept height of log walls and posts: always above the planks, never below 1. */
+    public static int logCap(long seed, int x, int z) { return Math.max(1, timberCap(seed, x, z) + 1); }
+
+    /**
+     * Highest kept height of a block that hangs (the cell below it was open: a lintel over a door or window, an overhang): the lowest cap of any material over
+     * the 5x5 columns around, so every neighbour of any material is kept at least as high and a lintel always touches kept wall.
+     */
+    public static int hangingCap(long seed, int x, int z) { return timberCapOf(minSurvival(seed, x, z, 2)); }
 
     /** Share of ruined stone that turns mossy. */
     public static double mossShare(Climate c) {
@@ -155,16 +223,28 @@ public final class RuinRules {
     }
 
     /**
-     * Raze rule: everything above the foundation goes except stone (kept up to a per-column stub height) and, burnt only, charred
-     * logs (stubs). The two lowest layers (rel 0..1) keep stone and ground; floor wood survives at rel 0 only.
-     * @param rel blocks above the piece's lowest layer
+     * Raze rule: what a block of a razed building becomes. Heights come from the column's survival field ({@link #stoneCap} / {@link #timberCap} / {@link #logCap}).
+     * Masonry keeps its walls up to the stone cap, logs stay as charred posts and lower wall courses up to the log cap, planks / stairs / slabs / fences up to the
+     * timber cap, floors at rel 0 mostly stay; roofs, doors, glass, lights and furniture go. A {@code terrace} block (retaining wall: masonry with natural terrain
+     * beside it at its own height) is never cut.
+     * @param rel blocks above the column's base
      */
     public static Act razeAct(long seed, int x, int y, int z, Family f, int rel, int variant, Climate climate) {
+        return razeAct(seed, x, y, z, f, rel, variant, climate, false);
+    }
+
+    public static Act razeAct(long seed, int x, int y, int z, Family f, int rel, int variant, Climate climate, boolean terrace) {
+        return razeAct(seed, x, y, z, f, rel, variant, climate, terrace, false);
+    }
+
+    /** @param hanging the original cell below this one was open (a lintel over a door or window, an overhang): it stays only as high as {@link #hangingCap} */
+    public static Act razeAct(long seed, int x, int y, int z, Family f, int rel, int variant, Climate climate, boolean terrace, boolean hanging) {
         if (variant == INTACT) return Act.KEEP;
+        if (hanging && !terrace && structural(f) && rel > Math.max(1, hangingCap(seed, x, z))) return Act.REMOVE;
         boolean burnt = variant == BURNT;
         double r = unit(seed, x, y, z, 1), r2 = unit(seed, x, y, z, 2), m = unit(seed, x, y, z, 4), b = unit(seed, x, y, z, 3);
         if (isStone(f)) {
-            if (rel >= 2 && (rel > 1 + stubHeight(seed, x, z) || r < 0.06)) return Act.REMOVE;
+            if (!terrace && rel > stoneCap(seed, x, z)) return Act.REMOVE;
             if (burnt) return b < 0.5 ? Act.BURN : (f == Family.STONE_BRICKS && r2 < 0.25 ? Act.CRACKED : Act.KEEP);
             if (f == Family.MASONRY) return Act.KEEP;
             if (f == Family.STONE_BRICKS && m < 0.2) return Act.CRACKED;
@@ -172,26 +252,23 @@ public final class RuinRules {
         }
         if (f == Family.GRASS || f == Family.DIRT) return burnt && b < 0.7 ? Act.BURN : Act.KEEP;
         if (f == Family.LOG) {
-            if (rel == 0) return burnt ? Act.BURN : Act.KEEP;
-            if (burnt && rel <= 1 + logStub(seed, x, z)) return Act.BURN;
-            return Act.REMOVE;
+            if (rel > logCap(seed, x, z) && !terrace) return Act.REMOVE;
+            return b < (burnt ? 0.9 : 0.55) ? Act.BURN : Act.KEEP;   // charred posts and beams
         }
-        if (isWood(f) || f == Family.WOOL || f == Family.CARPET || f == Family.HAY || f == Family.LEAVES) {
-            // wood floor remnants only at the lowest layer; furniture, doors, fences never
-            boolean floorish = f == Family.PLANKS || f == Family.WOOD_SLAB || f == Family.WOOD_STAIRS;
-            if (rel == 0 && floorish && r < 0.5) return burnt ? Act.BURN : Act.KEEP;
-            return Act.REMOVE;
+        boolean floorish = f == Family.PLANKS || f == Family.WOOD_SLAB || f == Family.WOOD_STAIRS;
+        if (floorish || f == Family.FENCE) {
+            if (rel == 0 && f != Family.FENCE) return burnt ? Act.BURN : Act.KEEP;   // floor boards stay (they carry the posts; RuinGrowth turns some to ground)
+            if (rel > timberCap(seed, x, z)) return Act.REMOVE;
+            return burnt || b < 0.4 ? Act.BURN : Act.KEEP;
         }
-        if (rel == 0 && f == Family.OTHER && r < 0.5) return Act.KEEP;   // paving, terracotta, other ground-level fabric
+        if (f == Family.BARREL || f == Family.BOOKSHELF) return rel <= 1 + timberCap(seed, x, z) && r < 0.35 ? (burnt ? Act.BURN : Act.KEEP) : Act.REMOVE;
+        if (f == Family.WOOL || f == Family.CARPET || f == Family.HAY) return rel <= 1 && r < 0.3 ? (burnt ? Act.BURN : Act.KEEP) : Act.REMOVE;
+        if (isWood(f) || f == Family.LEAVES) return Act.REMOVE;   // doors, gates, trapdoors, ladders, leaves
+        if (rel == 0 && f == Family.OTHER) return Act.KEEP;   // paving, ground-level fabric: streets stay whole
         return Act.REMOVE;
     }
 
-    /**
-     * Support pass over one column, bottom-up. {@code st[i]}: 0 = nothing (or fluid), 1 = block that cannot carry another,
-     * 2 = block that can. {@code groundBelow}: the cell under st[0] carries. Returns true where the block must go: its
-     * lower neighbour is empty, removed or cannot carry. Blocks at the lowest layer are given {@code groundBelow = true}
-     * by the caller; a column that starts higher passes whether the terrain under it carries.
-     */
+    /** Support pass over one column (legacy, column-wise: a block over air goes). The razes use {@link RuinGrowth#prune} (connection to ground) instead. */
     public static boolean[] unsupported(int[] st, boolean groundBelow) {
         boolean[] out = new boolean[st.length];
         boolean below = groundBelow;
@@ -201,6 +278,59 @@ public final class RuinRules {
             else below = st[i] == 2;
         }
         return out;
+    }
+
+    /**
+     * Is every kept cell connected (26-neighbourhood, the way the floating-fragment metric counts) to something that carries it? Pure: {@code v} says what
+     * is fabric, what is an anchor (terrain, or a cell that continues past the region), and removes. Cells not reached from an anchor are removed;
+     * a span over a void that touches ground at an end stays whole, a piece cut off from both ends goes completely. Returns how many were removed.
+     */
+    public interface Voxels {
+        boolean fabric(int x, int y, int z);
+        /** A non-fabric cell (terrain, or beyond the region's edge) that carries fabric touching it. Called for cells one step outside the region too. */
+        boolean anchor(int x, int y, int z);
+        void remove(int x, int y, int z);
+    }
+
+    public static int prune(Voxels v, int x0, int y0, int z0, int x1, int y1, int z1) {
+        int nx = x1 - x0 + 1, ny = y1 - y0 + 1, nz = z1 - z0 + 1;
+        if (nx <= 0 || ny <= 0 || nz <= 0) return 0;
+        boolean[] fab = new boolean[nx * ny * nz], seen = new boolean[fab.length];
+        int count = 0;
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++)
+            if (v.fabric(x0 + x, y0 + y, z0 + z)) { fab[(x * ny + y) * nz + z] = true; count++; }
+        if (count == 0) return 0;
+        int[] queue = new int[count];
+        int qh = 0, qt = 0;
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) {
+            int i = (x * ny + y) * nz + z;
+            if (!fab[i]) continue;
+            boolean anchored = false;
+            for (int dx = -1; dx <= 1 && !anchored; dx++) for (int dy = -1; dy <= 1 && !anchored; dy++) for (int dz = -1; dz <= 1 && !anchored; dz++) {
+                if (dx == 0 && dy == 0 && dz == 0) continue;
+                int ax = x + dx, ay = y + dy, az = z + dz;
+                boolean inside = ax >= 0 && ay >= 0 && az >= 0 && ax < nx && ay < ny && az < nz;
+                if (inside && fab[(ax * ny + ay) * nz + az]) continue;
+                if (v.anchor(x0 + ax, y0 + ay, z0 + az)) anchored = true;
+            }
+            if (anchored) { seen[i] = true; queue[qt++] = i; }
+        }
+        while (qh < qt) {
+            int i = queue[qh++];
+            int z = i % nz, y = (i / nz) % ny, x = i / (nz * ny);
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                int ax = x + dx, ay = y + dy, az = z + dz;
+                if (ax < 0 || ay < 0 || az < 0 || ax >= nx || ay >= ny || az >= nz) continue;
+                int j = (ax * ny + ay) * nz + az;
+                if (fab[j] && !seen[j]) { seen[j] = true; queue[qt++] = j; }
+            }
+        }
+        int removed = 0;
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) {
+            int i = (x * ny + y) * nz + z;
+            if (fab[i] && !seen[i]) { v.remove(x0 + x, y0 + y, z0 + z); removed++; }
+        }
+        return removed;
     }
 
     // ---- overgrowth ---------------------------------------------------------------------------------------------------

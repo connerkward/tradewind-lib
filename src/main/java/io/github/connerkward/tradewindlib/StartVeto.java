@@ -15,6 +15,8 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
+import io.github.connerkward.tradewindlib.siting.*;
+import io.github.connerkward.tradewindlib.streams.StreamsPlans;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
@@ -37,7 +39,9 @@ public final class StartVeto {
     private StartVeto() {}
 
     public static final int RING = 16;
-    public static final int MAX_WATER = 2;
+    public static final int MAX_WATER = TerrainView.MAX_WATER;
+    /** most height samples the footprint grid may take per start (x2 heightmaps) */
+    static final int FOOTPRINT_POINTS = 169;
 
     /** Sample points: the centre and 8 compass points on rings at radius/2 and radius. */
     public static List<int[]> ringPoints(int x, int z, int radius) {
@@ -87,6 +91,12 @@ public final class StartVeto {
      */
     public static String check(RegistryAccess access, ChunkGenerator gen, BiomeSource biomes, RandomState rs, long seed, ChunkPos cp,
                                Structure self, java.util.function.Supplier<BoundingBox> bb, LevelHeightAccessor lha) {
+        return check(access, gen, biomes, rs, seed, cp, self, bb, null, lha);
+    }
+
+    /** @param pieces the start's piece boxes (lazy; null = only the whole box is known, as in the road oracle): W1 tests the pieces that reach the surface */
+    public static String check(RegistryAccess access, ChunkGenerator gen, BiomeSource biomes, RandomState rs, long seed, ChunkPos cp,
+                               Structure self, java.util.function.Supplier<BoundingBox> bb, java.util.function.Supplier<List<BoundingBox>> pieces, LevelHeightAccessor lha) {
         try {
             var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
             if (key == null) return null;
@@ -99,10 +109,14 @@ public final class StartVeto {
             int kb = cfg.keepAreaBuffer();
             java.util.function.Supplier<BlockPos> centre = () -> bb.get().getCenter();
             String[] by = {"-"};
+            String[] ruleId = {null};
+            boolean facing = matches(cfg.keepFacingPattern(), id);   // MM-D556 Q273 A: may face kept water, pieces stay out of kept chunks
             String why = decide(
-                    () -> kb >= 0 && KeepGround.current() != null && overworld(biomes) && KeepBuffer.veto(KeepGround.current(),
-                            bb.get().minX(), bb.get().minZ(), bb.get().maxX(), bb.get().maxZ(), kb, cfg.keepExceptPattern(), id)
-                            && !(by[0] = "kept-area").isEmpty(),
+                    () -> kb >= 0 && KeepGround.current() != null && overworld(biomes) && (facing
+                            ? KeepBuffer.facingVeto(KeepGround.current(), bb.get().minX(), bb.get().minZ(), bb.get().maxX(), bb.get().maxZ())
+                            : KeepBuffer.veto(KeepGround.current(), bb.get().minX(), bb.get().minZ(), bb.get().maxX(), bb.get().maxZ(), kb, cfg.keepExceptPattern(), id))
+                            && !(by[0] = facing ? "kept-area (facing: piece box " + bb.get().minX() + "," + bb.get().minZ() + ".." + bb.get().maxX() + "," + bb.get().maxZ()
+                                    + ", centre in a kept chunk)" : "kept-area").isEmpty(),
                     () -> {
                         if (!cfg.majorSpacingEnabled()) return false;
                         String b = MajorSpacingScan.blocker(access, gen, rs, seed, cp, self, id, lha);
@@ -124,22 +138,129 @@ public final class StartVeto {
                                 (x, z) -> gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs),
                                 (x, z) -> gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, lha, rs));
                     }, kb, RING);
-            if (why == null && self.step() == GenerationStep.Decoration.SURFACE_STRUCTURES 
+            if (why == null && id.contains("village"))
+                TradewindLib.LOGGER.info("site {} {}: footprint rules {} (step {}, siteCheck {}, siteFlat {}, floatAllow {})", id, cp,
+                        self.step() == GenerationStep.Decoration.SURFACE_STRUCTURES && (matches(cfg.siteCheckPattern(), id) || matches(cfg.siteFlatPattern(), id)) && !matches(cfg.floatAllowPattern(), id) ? "run" : "NOT run",
+                        self.step(), matches(cfg.siteCheckPattern(), id), matches(cfg.siteFlatPattern(), id), matches(cfg.floatAllowPattern(), id));
+            if (why == null && self.step() == GenerationStep.Decoration.SURFACE_STRUCTURES
                     && (matches(cfg.siteCheckPattern(), id) || matches(cfg.siteFlatPattern(), id))
                     && !matches(cfg.floatAllowPattern(), id)) {
-                int maxRelief = matches(cfg.siteFlatPattern(), id) ? cfg.siteFlatMaxRelief() : cfg.siteMaxRelief();
+                // the footprint rules (doc 2026-12-16-village-placement-pass s2): the FULL footprint on a stride-8 grid (capped), not a 5 x 5 grid over a centre
+                boolean flat = matches(cfg.siteFlatPattern(), id);
                 BoundingBox b = bb.get();
-                BlockPos c = b.getCenter();
-                int half = Math.max(16, Math.min(64, Math.min(b.getXSpan(), b.getZSpan()) / 2));
-                why = siteProblem(c.getX(), c.getZ(), half, sea, maxRelief, cfg.siteMaxWetShare(),
-                        (x, z) -> gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, lha, rs),
-                        (x, z) -> gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs));
+                Footprint fp = Footprint.of(b.minX(), b.minZ(), b.maxX(), b.maxZ(), Footprint.DEFAULT_STRIDE, FOOTPRINT_POINTS);
+                SiteSpec spec = new SiteSpec(flat ? cfg.siteFlatMaxRelief() : cfg.siteMaxRelief(), Math.min(cfg.siteMaxWetShare(), cfg.footprintMaxWetShare()), 0,
+                        b.minY(), cfg.footprintMaxHangShare(), 0.05, 10, cfg.footprintMaxShallowShare());
+                TerrainView tv = new TerrainView() {
+                    @Override public int ground(int x, int z) { return gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, lha, rs) - 1; }
+                    @Override public int surface(int x, int z) { return gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs) - 1; }
+                    @Override public int sea() { return gen.getSeaLevel(); }
+                };
+                Grid grid = Grid.sample(tv, fp);
+                TradewindLib.LOGGER.info("site {} {}: shares {}", id, cp, PlacementRules.shares(grid, spec));
+                boolean jigsaw = self instanceof net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
+                java.util.function.BiFunction<Integer, Integer, Double> continents = io.github.connerkward.tradewindlib.siting.TectonicDensity.continents(access, rs);
+                Verdict v = SitePipeline.run(id, cp.toString(), List.of(
+                        SitePipeline.Rule.of("G1 relief", () -> PlacementRules.g1Relief(grid, spec)),
+                        SitePipeline.Rule.of("D1 continent-dry", () -> {
+                            double c = continents.apply((fp.minX() + fp.maxX()) / 2, (fp.minZ() + fp.maxZ()) / 2);
+                            if (!Double.isNaN(c)) TradewindLib.LOGGER.info("site {} {}: D1 centre continents {}", id, cp, String.format("%.3f", c));
+                            return PlacementRules.d1ContinentDry(fp, continents);
+                        }),
+                        SitePipeline.Rule.of("G3 dry-pad", () -> PlacementRules.g3DryPad(grid, spec)),
+                        SitePipeline.Rule.of("G3s shallow-water", () -> PlacementRules.g3sShallowWater(grid, spec)),
+                        SitePipeline.Rule.of("G4 no-water-under-pad", () -> PlacementRules.g4NoWaterUnderPad(grid, spec)),
+                        SitePipeline.Rule.of("G6 pad-support", () -> PlacementRules.g6PadSupport(grid, spec)),
+                        SitePipeline.Rule.of("S2 stream-veto", () -> PlacementRules.s2StreamVetoMirror(StreamsPlans.current(), fp, b.maxY(), jigsaw, false))),
+                        m -> TradewindLib.LOGGER.info(m));
+                if (v instanceof Verdict.Fail f) { why = f.why(); ruleId[0] = f.rule(); }
             }
-            return why == null ? null : why + " [rule=" + rule(why) + "; blocker=" + by[0] + "]";
+            if (why == null && self.step() == GenerationStep.Decoration.SURFACE_STRUCTURES && matches(cfg.surfaceWaterPattern(), id)
+                    && !matches(cfg.floatAllowPattern(), id) && !matches(cfg.siteCheckPattern(), id) && !matches(cfg.siteFlatPattern(), id)) {
+                TerrainView tv = new TerrainView() {
+                    @Override public int ground(int x, int z) { return gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, lha, rs) - 1; }
+                    @Override public int surface(int x, int z) { return gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs) - 1; }
+                    @Override public int sea() { return gen.getSeaLevel(); }
+                };
+                List<BoundingBox> all = pieces != null ? pieces.get() : List.of(bb.get());
+                List<int[]> surf = surfaceBoxes(all, (x, z) -> tv.surface(x, z));
+                int bottom = Integer.MAX_VALUE;
+                for (BoundingBox p : all) if (p.maxY() >= sea - 8) bottom = Math.min(bottom, p.minY());
+                int bottomY = bottom == Integer.MAX_VALUE ? sea : bottom;
+                Verdict v = SitePipeline.run(id, cp.toString(), List.of(SitePipeline.Rule.of("W1 surface-water", () -> PlacementRules.w1SurfaceWater(surf, tv,
+                                (x, z) -> biomes.getNoiseBiome(x >> 2, sea >> 2, z >> 2, rs.sampler()).is(BiomeTags.IS_RIVER),
+                                StreamsPlans.current(), bottomY, cfg.surfaceWaterMaxShare()))),
+                        m -> TradewindLib.LOGGER.info(m));
+                if (v instanceof Verdict.Fail f) { why = f.why(); ruleId[0] = f.rule(); }
+            }
+            if (why == null) {
+                BoundingBox b = bb.get();
+                why = keepWaterProblem(KeepGround.current(), overworld(biomes), kb, cfg.keepWaterBuffer(), self.step() == GenerationStep.Decoration.SURFACE_STRUCTURES,
+                        (self.terrainAdaptation() == TerrainAdjustment.NONE && cfg.noFloatOnWater())
+                                || matches(cfg.siteCheckPattern(), id) || matches(cfg.siteFlatPattern(), id),
+                        facing || matches(cfg.floatAllowPattern(), id) || (cfg.keepExceptPattern() != null && matches(cfg.keepExceptPattern(), id)),
+                        b.minX() >> 4, b.minZ() >> 4, b.maxX() >> 4, b.maxZ() >> 4);
+                if (why != null) by[0] = "kept-water";
+            }
+            return why == null ? null : why + " [rule=" + (ruleId[0] != null ? ruleId[0] : rule(why)) + "; blocker=" + by[0] + "]";
         } catch (RuntimeException e) {
             TradewindLib.LOGGER.warn("start veto skipped: {}", e.toString());
         }
         return null;
+    }
+
+    /**
+     * MM-D533 pure rule: a float-checked surface structure within {@code waterBuffer} chunks of a kept chunk that holds water is vetoed, because
+     * new chunks beside kept ocean are blended toward its floor, which the veto's {@code getBaseHeight} sampling (no Blender) cannot see.
+     * Returns the reason or null. Off when waterBuffer is 0 or the keep area is off (keepBuffer &lt; 0).
+     */
+    public static String keepWaterProblem(KeepGround g, boolean overworld, int keepBuffer, int waterBuffer, boolean surfaceStep, boolean floatChecked,
+                                          boolean exempt, int minCx, int minCz, int maxCx, int maxCz) {
+        if (g == null || g.size() == 0 || !overworld || keepBuffer < 0 || waterBuffer <= 0 || !surfaceStep || !floatChecked || exempt) return null;
+        return g.keptWaterNear(minCx, minCz, maxCx, maxCz, waterBuffer)
+                ? "lies within " + waterBuffer + " chunks of kept (older-world) water, where blended terrain hides the water from the check" : null;
+    }
+
+    /**
+     * Pure: the piece boxes that reach the ground surface, as {minX, minZ, maxX, maxZ}: top at or above the surface at the box centre - 2 and bottom at or
+     * below it + 4. A labyrinth's buried halls (y 24-32 under a surface at 62) are left out, its tower (y 22-83) is in.
+     */
+    public static List<int[]> surfaceBoxes(List<BoundingBox> pieces, IntBinaryOperator surface) {
+        List<int[]> out = new ArrayList<>();
+        for (BoundingBox p : pieces) {
+            int s = surface.applyAsInt((p.minX() + p.maxX()) >> 1, (p.minZ() + p.maxZ()) >> 1);
+            if (p.maxY() >= s - 2 && p.minY() <= s + 4) out.add(new int[]{p.minX(), p.minZ(), p.maxX(), p.maxZ()});
+        }
+        return out;
+    }
+
+    /** Starts the generate hook has already passed (identity): the attach hook skips them, so the common path is checked once. */
+    private static final java.util.Set<net.minecraft.world.level.levelgen.structure.StructureStart> VETTED =
+            java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    /**
+     * Run the veto on a start and return it, or INVALID_START when vetoed. Used by the generate hook ({@code StructureGenerateMixin}) and
+     * by the attach hook ({@code StructureAttachMixin}): the generate hook sees only what {@code Structure.generate} of the BASE class
+     * returns, so a start built by an override that replaces it (canal town, windmill hill, sea illager camp) or rescued after it
+     * (Lithostitched's jigsaw retries with its expansion hack and returns a new valid start, which is how the ctov fortified village leaked
+     * the keep buffer in gen6) never reached it (MM-D533). The attach hook runs the same check on the start that is actually stored.
+     */
+    public static net.minecraft.world.level.levelgen.structure.StructureStart guard(RegistryAccess access, ChunkGenerator gen, BiomeSource biomes,
+            RandomState rs, long seed, ChunkPos cp, Structure self, net.minecraft.world.level.levelgen.structure.StructureStart start, LevelHeightAccessor lha) {
+        if (start == null || !start.isValid() || VETTED.contains(start)) return start;
+        try {
+            String why = check(access, gen, biomes, rs, seed, cp, self, start::getBoundingBox,
+                    () -> start.getPieces().stream().map(net.minecraft.world.level.levelgen.structure.StructurePiece::getBoundingBox).toList(), lha);
+            if (why != null) {
+                var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
+                TradewindLib.LOGGER.info("start veto: {} at {} {}", key, start.getBoundingBox().getCenter(), why);
+                return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
+            }
+            VETTED.add(start);
+        } catch (RuntimeException e) {
+            TradewindLib.LOGGER.warn("start veto skipped: {}", e.toString());
+        }
+        return start;
     }
 
     // ---- MM-D525: "the city wins": a structure whose footprint touches a Lost Cities city chunk does not generate ----
@@ -192,32 +313,16 @@ public final class StartVeto {
         }
     }
 
-    /**
-     * Site test for rigid jigsaw villages: 5 x 5 grid over +-half around (x,z). Returns a reason when the ocean-floor heights span more than
-     * maxRelief, or more than maxWet of the columns hold water deeper than MAX_WATER; else null. Surface heights are only sampled for
-     * columns whose floor is below sea level.
-     */
-    public static String siteProblem(int x, int z, int half, int sea, int maxRelief, double maxWet, IntBinaryOperator floor, IntBinaryOperator surface) {
-        int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE, wet = 0, n = 0;
-        for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) {
-            int px = x + i * half / 2, pz = z + j * half / 2;
-            int f = floor.applyAsInt(px, pz);
-            lo = Math.min(lo, f); hi = Math.max(hi, f); n++;
-            if (f < sea && depth(surface.applyAsInt(px, pz), f) > MAX_WATER) wet++;
-        }
-        if (hi - lo > maxRelief) return "has " + (hi - lo) + " blocks of relief over its footprint (max " + maxRelief + ")";
-        if (wet > maxWet * n) return "stands over deep water on " + wet + " of " + n + " sampled columns";
-        return null;
-    }
-
     /** The rule name of a {@link #decide} reason: keep buffer, major spacing, ocean-adjacent, noFloat. */
     static String rule(String why) {
         if (why.contains("Lost Cities")) return "lost-city";
+        if (why.contains("kept (older-world) water")) return "keep water";
         if (why.contains("kept")) return "keep buffer";
         if (why.contains("spacing")) return "major spacing";
         if (why.contains("no ocean")) return "ocean-adjacent";
         if (why.contains("float")) return "noFloat";
         if (why.contains("relief")) return "site relief";
+        if (why.contains("surface pieces")) return "W1 surface-water";
         if (why.contains("water")) return "site wet";
         return "other";
     }

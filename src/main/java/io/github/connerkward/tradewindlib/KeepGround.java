@@ -62,6 +62,47 @@ public final class KeepGround {
         return false;
     }
 
+    /** Columns of a kept chunk with water deeper than 2 (surface minus floor), at least {@link #WET_CHUNK_COLS} of 256 make it a "wet" chunk. */
+    public static final int WET_CHUNK_COLS = 32;
+    private final Map<Long, Boolean> wetChunk = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** True when the kept chunk holds real water: >= {@link #WET_CHUNK_COLS} columns whose water surface is more than 2 above the floor. Cached. */
+    public boolean isWetChunk(int cx, int cz) {
+        short[] d = chunks.get(key(cx, cz));
+        if (d == null) return false;
+        return wetChunk.computeIfAbsent(key(cx, cz), k -> {
+            int n = 0;
+            for (int i = 0; i < 256; i++) {
+                short w = d[512 + i];
+                if (w != NO_WATER && w - d[256 + i] > 2) n++;
+            }
+            return n >= WET_CHUNK_COLS;
+        });
+    }
+
+    /**
+     * True when any WET kept chunk lies within {@code buffer} chunks (Chebyshev) of the chunk box. New chunks next to kept ocean are blended
+     * down toward its floor by the terrain generator, which {@code ChunkGenerator.getBaseHeight} (Blender.empty) never sees, so a start
+     * footprint that close to kept water cannot be judged dry by sampling (MM-D533).
+     */
+    public boolean keptWaterNear(int minCx, int minCz, int maxCx, int maxCz, int buffer) {
+        for (int cx = minCx - buffer; cx <= maxCx + buffer; cx++)
+            for (int cz = minCz - buffer; cz <= maxCz + buffer; cz++)
+                if (isWetChunk(cx, cz)) return true;
+        return false;
+    }
+
+    private volatile KeepBand band;
+
+    /** The {@link KeepBand} of width {@code n} (cached for the last n asked); null when n &lt; 0 or nothing is kept. */
+    public KeepBand band(int n) {
+        KeepBand b = band;
+        if (b != null && b.width() == n) return b;
+        b = KeepBand.build(chunks.keySet(), n);
+        band = b;
+        return b;
+    }
+
     public static KeepGround read(InputStream in) throws IOException {
         DataInputStream d = new DataInputStream(new BufferedInputStream(new GZIPInputStream(in), 1 << 16));
         byte[] magic = new byte[4];

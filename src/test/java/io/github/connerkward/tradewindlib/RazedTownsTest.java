@@ -16,6 +16,21 @@ class RazedTownsTest {
         assertFalse(RazedTowns.decide(true, 1.0, ALL, null, false, 7L, 1, 1, "minecraft:village_plains"), "not village tagged");
     }
 
+    @Test void portTownsAreRazedLessOften() {
+        int ord = 0, port = 0, total = 20000;
+        for (int i = 0; i < total; i++) {
+            if (RazedTowns.decide(true, 0.25, 0.2, ALL, null, true, 7L, i % 141, i / 141, "minecraft:village_plains")) ord++;
+            if (RazedTowns.decide(true, 0.25, 0.2, ALL, null, true, 7L, i % 141, i / 141, "mr_tidal_towns:tidal_village")) port++;
+        }
+        assertEquals(0.25, ord / (double) total, 0.02);
+        assertEquals(0.05, port / (double) total, 0.015);
+        assertTrue(RazedVillages.portTown("tradewind_harbor_villages:port_town"));
+        assertTrue(RazedVillages.portTown("joshie:village_ocean"));
+        assertFalse(RazedVillages.portTown("minecraft:village_plains"));
+        assertEquals(0.0, RazedVillages.effectiveShare("x:harbor_town", 0.25, 0.0));
+        assertEquals(0.25, RazedVillages.effectiveShare("x:harbor_town", 0.25, 1.0));
+    }
+
     @Test void perModFlagGatesItsStructures() {
         RazedTowns.registerOwner("test_mod_a:", () -> true);
         RazedTowns.registerOwner("test_mod_b:", () -> false);
