@@ -86,6 +86,13 @@ public final class WallRing {
         return h;
     }
 
+    /** The way down from a gate's passage floor to a lower street inside, half a block per block: the top of each column in half blocks, from the wall inward (empty when level). */
+    public static int[] innerSteps(int floor, int street) {
+        int[] top = new int[Math.max(0, 2 * (floor - street) - 1)];
+        for (int s = 1; s <= top.length; s++) top[s - 1] = 2 * floor - s;
+        return top;
+    }
+
     /** Width of the gate run on the back wall that the centre street (u 0) passes through, or 0 (no such gate). */
     public static int mainGateWidth(int[] cells, int vB) {
         java.util.Set<Integer> g = new java.util.HashSet<>();

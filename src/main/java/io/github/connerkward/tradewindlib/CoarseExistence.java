@@ -9,4 +9,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
  */
 public interface CoarseExistence {
     boolean coarseExists(Structure.GenerationContext ctx);
+
+    /** Is that answer final? False while something it needs (the planned streams) is not known yet: the answer is then used but not saved with the world. */
+    default boolean settled(Structure.GenerationContext ctx) { return true; }
 }

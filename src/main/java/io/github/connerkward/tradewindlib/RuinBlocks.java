@@ -70,6 +70,12 @@ public final class RuinBlocks {
         }
     }
 
+    /** Coordinate along the ridge of a roof stair (rafters are every third row of them); {@code Integer.MIN_VALUE} for a block that is no stair. */
+    static int across(BlockState s, int x, int z) {
+        if (!(s.getBlock() instanceof net.minecraft.world.level.block.StairBlock)) return Integer.MIN_VALUE;
+        return s.getValue(net.minecraft.world.level.block.StairBlock.FACING).getAxis() == net.minecraft.core.Direction.Axis.X ? z : x;
+    }
+
     /** Ash on a floor: soot from Immersive Weathering when installed, else grey carpet. */
     public static BlockState ash() { BlockState t = first(RuinRules.ASH_CARPET, null); return t == null ? Blocks.AIR.defaultBlockState() : t; }
 

@@ -167,4 +167,31 @@ class RuinRulesTest {
         assertTrue(snow.contains("snow"), snow.toString());
         assertTrue(RuinRules.density(RuinRules.Climate.JUNGLE) > 2 * RuinRules.density(RuinRules.Climate.DRY));
     }
+
+    @Test void mostBuildingsKeepOneEndStanding() {
+        int kept = 0;
+        for (long seed = 0; seed < 1000; seed++) {
+            RuinRules.Outline o = RuinRules.outline(seed, 0, 60, 0, 12, 71, 8);
+            if (o == null) continue;
+            kept++;
+            int near = 0, far = Integer.MAX_VALUE;
+            for (int x = 0; x <= 12; x++) for (int z = 0; z <= 8; z++) { int c = o.cap(seed, x, z); near = Math.max(near, c); far = Math.min(far, c); }
+            assertTrue(near >= 11, "the standing end reaches the roof: " + near);
+            assertTrue(far <= 5, "the other end is broken down: " + far);
+        }
+        assertTrue(kept > 800 && kept < 900, kept + " of 1000");
+        assertNull(RuinRules.outline(1, 0, 60, 0, 3, 70, 3), "too narrow to break down");
+    }
+
+    @Test void aWreckedWheelStandsWithOneShoulderBroken() {
+        for (int r = 1; r <= 3; r += 2) for (boolean right : new boolean[]{true, false}) {
+            int left = 0, rightSide = 0;
+            for (int a = -4; a <= 4; a++) for (int y = -4; y <= 4; y++) if (RuinMachines.stands(a, y, r, right)) {
+                assertTrue(Math.abs(a) <= r && Math.abs(y) <= r);
+                if (a < 0) left++; else if (a > 0) rightSide++;
+            }
+            assertTrue(right ? left > rightSide : rightSide > left, "one side is broken: " + left + " " + rightSide);
+            for (int k = 1; k <= r; k++) assertTrue(RuinMachines.stands(0, k, r, right) && RuinMachines.stands(0, -k, r, right), "stands on its spokes");
+        }
+    }
 }

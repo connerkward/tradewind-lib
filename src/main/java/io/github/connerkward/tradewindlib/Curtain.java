@@ -77,7 +77,7 @@ final class Curtain {
             return seen.entrySet().stream().filter(e -> e.getValue() >= 20).max(java.util.Comparator.<java.util.Map.Entry<Block, Integer>>comparingInt(java.util.Map.Entry::getValue).thenComparing(e -> BuiltInRegistries.BLOCK.getKey(e.getKey()).toString())).map(java.util.Map.Entry::getKey).orElse(or);
         }
 
-        private static Block kin(Block b, String from, String to, Block or) {
+        static Block kin(Block b, String from, String to, Block or) {
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(b);
             Block k = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(id.getNamespace(), id.getPath().replace(from, to)));
             return k == Blocks.AIR || k == b ? or : k;
@@ -99,13 +99,18 @@ final class Curtain {
 
     // ---- ground ----
 
-    private static boolean soft(BlockState s) { return s.isAir() || s.canBeReplaced() && s.getFluidState().isEmpty() || s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || s.getBlock() instanceof net.minecraft.world.level.block.BushBlock; }
+    static boolean soft(BlockState s) { return s.isAir() || s.canBeReplaced() && s.getFluidState().isEmpty() || s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || s.getBlock() instanceof net.minecraft.world.level.block.BushBlock; }
 
     /** The ground block of a column (trees and plants looked through); MIN_VALUE under water or in a chunk that is not loaded. */
-    static int surface(ServerLevel level, int x, int z) {
-        if (level.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) return Integer.MIN_VALUE;
+    static int surface(ServerLevel level, int x, int z) { return surface(level, x, z, Integer.MAX_VALUE); }
+    private static int surface(ServerLevel level, int x, int z, int top) { return surface(WallSite.of(level), x, z, top); }
+    static int surface(WallSite level, int x, int z) { return surface(level, x, z, Integer.MAX_VALUE); }
+
+    /** The same from {@code top} down: before a gate its own overhang is no ground (in the desert it is of the same stone as the land, and was cut away as a hill). */
+    private static int surface(WallSite level, int x, int z, int top) {
+        if (!level.has(x, z)) return Integer.MIN_VALUE;
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
-        for (int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z); y > level.getMinBuildHeight(); y--) {
+        for (int y = Math.min(top, level.height(x, z)); y > level.minY(); y--) {
             BlockState s = level.getBlockState(m.set(x, y, z));
             if (!s.getFluidState().isEmpty()) return Integer.MIN_VALUE;
             if (!soft(s)) return y;
@@ -113,21 +118,48 @@ final class Curtain {
         return Integer.MIN_VALUE;
     }
 
-    private static boolean road(BlockState s) { return WallRoads.road(s) || TownWallPiece.natural(s) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.PODZOL) || s.is(Blocks.MOSSY_COBBLESTONE); }
+    static boolean road(BlockState s) { return WallRoads.road(s) || TownWallPiece.natural(s) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.PODZOL) || s.is(Blocks.MOSSY_COBBLESTONE); }
 
     private static void set(ServerLevel l, int x, int y, int z, BlockState s) { l.setBlock(new BlockPos(x, y, z), s, 2); }
+    private static void set(WallSite l, int x, int y, int z, BlockState s) { l.set(new BlockPos(x, y, z), s); }
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
     /** Stone from y down to firm ground. */
-    private static void footing(ServerLevel l, int x, int y, int z, Block stone) {
+    private static void footing(WallSite l, int x, int y, int z, Block stone) {
         for (int n = 0; n < 24; n++, y--) { if (!soft(l.getBlockState(new BlockPos(x, y, z)))) return; set(l, x, y, z, stone.defaultBlockState()); }
     }
 
-    private static Direction dir(int dx, int dz) { return dx > 0 ? Direction.EAST : dx < 0 ? Direction.WEST : dz > 0 ? Direction.SOUTH : Direction.NORTH; }
+    private static void footing(ServerLevel l, int x, int y, int z, Block stone) { footing(WallSite.of(l), x, y, z, stone); }
+
+    static Direction dir(int dx, int dz) { return dx > 0 ? Direction.EAST : dx < 0 ? Direction.WEST : dz > 0 ? Direction.SOUTH : Direction.NORTH; }
+
+    /** A finished world, for {@link TownGate}. */
+    static TownGate.Land land(ServerLevel level) {
+        TownGate.Land site = land(WallSite.of(level));
+        return new TownGate.Land() {
+            @Override public BlockState get(int x, int y, int z) { return site.get(x, y, z); }
+            @Override public void set(int x, int y, int z, BlockState s) { site.set(x, y, z, s); }
+            @Override public int surface(int x, int z, int top) { return site.surface(x, z, top); }
+            @Override public void join(int x, int y, int z) { BlockPos p = new BlockPos(x, y, z); level.setBlock(p, Block.updateFromNeighbourShapes(level.getBlockState(p), level, p), 2); }
+        };
+    }
+
+    /** Any site of a wall. Nothing is joined there: the caller sees to it. */
+    static TownGate.Land land(WallSite level) {
+        return new TownGate.Land() {
+            @Override public BlockState get(int x, int y, int z) { return level.getBlockState(new BlockPos(x, y, z)); }
+            @Override public void set(int x, int y, int z, BlockState s) { Curtain.set(level, x, y, z, s); }
+            @Override public int surface(int x, int z, int top) { return Curtain.surface(level, x, z, top); }
+            @Override public void join(int x, int y, int z) {}
+        };
+    }
 
     // ---- the wall ----
 
-    static void build(ServerLevel level, CurtainPlan p, Mat m) {
+    static void build(ServerLevel level, CurtainPlan p, Mat m) { build(WallSite.of(level), p, m, (cx, F, cz, nx, nz) -> TownGate.gatehouse(land(level), cx, F, cz, nx, nz, m, TownGate.look(m), 0, F + CurtainPlan.GATE_WALK)); }
+
+    /** The same on any site; {@code house} builds the gatehouses. Null: no gate is built, its opening stays bare, for the wall of a razed village. */
+    static void build(WallSite level, CurtainPlan p, Mat m, WallSite.Gatehouse house) {
         int n = p.cells.size();
         for (int i = 0; i < n; i++) {
             if (p.open[i]) continue;
@@ -152,241 +184,141 @@ final class Curtain {
             }
         }
         for (int t : p.towers) tower(level, p, t, m, t == p.watch);
-        for (CurtainPlan.Gate g : p.gates) {
+        if (house != null) for (CurtainPlan.Gate g : p.gates) {
             CurtainPlan.Cell c = p.cells.get(g.at());
-            if (g.house()) gatehouse(level, c.x() - c.nx(), p.ground[g.at()], c.z() - c.nz(), c.nx(), c.nz(), m, TWIN);
+            if (g.house()) house.build(c.x() - c.nx(), p.ground[g.at()], c.z() - c.nz(), c.nx(), c.nz());
             else arch(level, c.x() - c.nx(), p.ground[g.at()], c.z() - c.nz(), c.nx(), c.nz(), m);
         }
     }
 
-    /** The lowest rung is left out: a player hops on, but a strolling villager no longer walks into the ladder, climbs it and is stuck on the wall (mobs cannot go down one). */
-    private static final int LADDER_FROM = 2;
-
-    /** Five blocks square, one block proud of the wall, crenellated; the watchtower stands five higher under a roof. A ladder inside the wall leads up to the walk beside it. */
-    private static void tower(ServerLevel level, CurtainPlan p, int t, Mat m, boolean watch) {
+    /** Where one goes through the ruined wall: the ground at each cell of a gate, five wide where a gatehouse stood and three at an arch; MIN_VALUE everywhere else. */
+    static int[] ways(CurtainPlan p) {
         int n = p.cells.size();
-        CurtainPlan.Cell c = p.cells.get(t), q = c.corner() ? p.cells.get(Math.floorMod(t - 1, n)) : null;
-        int cx = c.x() - c.nx() - (q == null ? 0 : q.nx()), cz = c.z() - c.nz() - (q == null ? 0 : q.nz()), T = p.top[t];
-        for (int k = -2; k <= 2; k++) { int j = Math.floorMod(t + k, n); if (!p.open[j]) T = Math.max(T, p.top[j]); }
-        int top = T + (watch ? 8 : 3);
-        for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) {
-            int x = cx + a, z = cz + b;
-            boolean rim = Math.abs(a) == 2 || Math.abs(b) == 2, corner = Math.abs(a) == 2 && Math.abs(b) == 2;
-            for (int y = top + 5; y > top; y--) if (soft(level.getBlockState(new BlockPos(x, y, z)))) set(level, x, y, z, AIR);
-            for (int y = top; y >= T - 5; y--) set(level, x, y, z, m.stone().defaultBlockState());
-            footing(level, x, T - 6, z, m.stone());
-            if (!rim) continue;
-            if (watch && m.timber()) { if (corner) for (int y = 1; y <= 3; y++) set(level, x, top + y, z, m.log().defaultBlockState()); else set(level, x, top + 1, z, m.stone().defaultBlockState()); }
-            else { set(level, x, top + 1, z, m.stone().defaultBlockState()); if ((a + b) % 2 == 0) set(level, x, top + 2, z, m.stone().defaultBlockState()); }
+        int[] way = new int[n];
+        java.util.Arrays.fill(way, Integer.MIN_VALUE);
+        for (CurtainPlan.Gate g : p.gates) for (int r = g.house() ? 2 : 1, k = -r; k <= r; k++) way[Math.floorMod(g.at() + k, n)] = p.ground[g.at()];
+        return way;
+    }
+
+    /**
+     * What a raze leaves of this wall: for every column of it {x, z, lowest block that may go, highest block as built, blocks kept from the lowest up}. Below the lowest the
+     * masonry holds up the hillside and stays. {@code share}: the part of the wall's height kept at each cell ({@link WallRuin#shares}). Pure.
+     */
+    static java.util.Collection<int[]> left(CurtainPlan p, double[] share, long seed) {
+        java.util.Map<Long, int[]> cols = new java.util.LinkedHashMap<>();
+        int n = p.cells.size();
+        int[] way = ways(p);
+        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < n; i++) { // the insides of corners first: the wall itself goes over them
+            CurtainPlan.Cell c = p.cells.get(i), q = p.cells.get(Math.floorMod(i - 1, n));
+            if (p.open[i] || pass == 0 && !c.corner()) continue;
+            for (int a = 0; a < 3; a++) for (int b = 0; b < (pass == 0 ? 3 : 1); b++) {
+                int x = c.x() - c.nx() * a - q.nx() * b, z = c.z() - c.nz() * a - q.nz() * b, low = way[i] == Integer.MIN_VALUE ? p.top[i] - 5 : Math.min(p.top[i] - 5, way[i] + 1);
+                cols.put(net.minecraft.world.level.ChunkPos.asLong(x, z), new int[] {x, z, low, p.top[i] + 2, way[i] == Integer.MIN_VALUE ? WallRuin.kept(seed, x, z, share[i], 8) : 0});
+            }
         }
-        if (watch && m.timber()) hip(level, cx, top + 4, cz, 3, 3, m);
-        set(level, cx, top + 1, cz, Blocks.LANTERN.defaultBlockState());
-        for (int k = 4; k <= 6; k++) for (int s = -1; s <= 1; s += 2) { // the ladder: on the wall's inner face, where the walk is level
+        for (int t : p.towers) {
+            CurtainPlan.Cell c = p.cells.get(t), before = p.cells.get(Math.floorMod(t - 1, n));
+            boolean watch = t == p.watch;
+            int R = watch ? CurtainPlan.STRONG : CurtainPlan.TOWER, cx = p.middle(t)[0], cz = p.middle(t)[1];
+            int up = p.walk(t, c.ax(), c.az(), R), down = p.walk(t, -before.ax(), -before.az(), R);
+            if (up == Integer.MIN_VALUE) up = down == Integer.MIN_VALUE ? p.top[t] : down;
+            if (down == Integer.MIN_VALUE) down = up;
+            int floor = Math.min(up, down), low = floor - 5, high = Math.max(up, down) + (watch ? 10 : 6);
+            double part = WallRuin.tower(seed, cx, cz);
+            for (int a = -R; a <= R; a++) for (int b = -R; b <= R; b++) {
+                if (!round(a, b, R)) continue;
+                int kept = WallRuin.kept(seed, cx + a, cz + b, part, high - low + 1);
+                boolean door = a == c.ax() * R && b == c.az() * R || a == -before.ax() * R && b == -before.az() * R;
+                if (!rim(a, b, R) || door) kept = Math.min(kept, 6);          // the rooms stand open: no floor or lintel is left hanging
+                else if (a == 0 || b == 0) kept = Math.min(kept, Math.max(up, down) + 2 - low);   // nor a stone over an arrow slit
+                cols.put(net.minecraft.world.level.ChunkPos.asLong(cx + a, cz + b), new int[] {cx + a, cz + b, low, high, kept});
+            }
+        }
+        return cols.values();
+    }
+
+    /** The lowest rung is left out: a player hops on, but a strolling villager no longer walks into the ladder, climbs it and is stuck on the wall (mobs cannot go down one). */
+    static final int LADDER_FROM = 2;
+
+    /** Is (a, b) in a round of this radius? */
+    private static boolean round(int a, int b, int r) { return r >= 0 && a * a + b * b <= r * r + r * 0.6; }
+    private static boolean rim(int a, int b, int r) { return round(a, b, r) && !(round(a + 1, b, r) && round(a - 1, b, r) && round(a, b + 1, r) && round(a, b - 1, r)); }
+
+    /**
+     * A round tower. The wall walk goes through a room in it; where the walk is higher on one side a ladder joins the two floors, and another goes up to the battlements. The
+     * strongest is wider, a storey higher and roofed. A ladder on the town side of the wall beside it leads up to the walk.
+     */
+    private static void tower(WallSite level, CurtainPlan p, int t, Mat m, boolean watch) {
+        int n = p.cells.size(), R = watch ? CurtainPlan.STRONG : CurtainPlan.TOWER;
+        CurtainPlan.Cell c = p.cells.get(t), before = p.cells.get(Math.floorMod(t - 1, n));
+        int[] at = p.middle(t);
+        int cx = at[0], cz = at[1], ux = c.ax(), uz = c.az(), vx = -before.ax(), vz = -before.az();
+        int up = p.walk(t, ux, uz, R), down = p.walk(t, vx, vz, R);
+        boolean doorU = up != Integer.MIN_VALUE, doorV = down != Integer.MIN_VALUE;
+        if (!doorU) up = doorV ? down : p.top[t];
+        if (!doorV) down = up;
+        if (down > up) { int k = ux; ux = vx; vx = k; k = uz; uz = vz; vz = k; k = up; up = down; down = k; boolean d = doorU; doorU = doorV; doorV = d; } // u: the higher side
+        int sx = c.corner() ? -vx : c.nx(), sz = c.corner() ? -vz : c.nz();   // a wall with no door in it
+        int deck = up + (watch ? 8 : 4);
+        BlockState stone = m.stone().defaultBlockState();
+        for (int a = -R; a <= R; a++) for (int b = -R; b <= R; b++) {
+            if (!round(a, b, R)) continue;
+            int x = cx + a, z = cz + b;
+            boolean rim = rim(a, b, R), ledge = a * ux + b * uz >= 1;
+            for (int y = deck + 7; y > deck; y--) if (soft(level.getBlockState(new BlockPos(x, y, z)))) set(level, x, y, z, AIR);
+            for (int y = down - 5; y <= deck; y++) set(level, x, y, z, rim && y == deck - 1 ? m.dressed().defaultBlockState() : rim || y <= (ledge ? up : down) || y == deck || y == up + 4 ? stone : AIR);
+            footing(level, x, down - 6, z, m.stone());
+            if (rim) { set(level, x, deck + 1, z, stone); if (!(watch && m.timber()) && ((a + b) & 1) == 0) set(level, x, deck + 2, z, stone); }
+        }
+        // three high: the walk outside may be a stair
+        if (doorU) for (int y = up + 1; y <= up + 3; y++) set(level, cx + ux * R, y, cz + uz * R, AIR);
+        if (doorV) for (int y = down + 1; y <= down + 3; y++) set(level, cx + vx * R, y, cz + vz * R, AIR);
+        for (int y = down + LADDER_FROM; y <= up; y++) set(level, cx, y, cz, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, dir(-ux, -uz)));
+        for (int y = up + LADDER_FROM; y <= deck; y++) set(level, cx + ux + sx * (R - 1), y, cz + uz + sz * (R - 1), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, dir(-sx, -sz)));
+        for (int y = up + 2; y < deck; y += 4) for (int h = 0; h < 2; h++) set(level, cx + sx * R, y + h, cz + sz * R, AIR); // arrow slits
+        for (int y = up + 3; y < deck; y += 4) set(level, cx - sx, y, cz - sz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        set(level, cx, deck + 1, cz, Blocks.LANTERN.defaultBlockState());
+        if (watch && m.timber()) cone(level, cx, deck, cz, R, m);
+        for (int k = R + 2; k <= R + 6; k++) for (int s = -1; s <= 1; s += 2) { // the ladder: on the wall's inner face
             int i = Math.floorMod(t + s * k, n);
             CurtainPlan.Cell w = p.cells.get(i);
-            if (p.open[i] || w.nx() != c.nx() || w.nz() != c.nz() || p.fromCorner(i) < 3) continue;
+            if (p.open[i] || p.road[i] || w.nx() != c.nx() || w.nz() != c.nz() || p.fromCorner(i) < 3) continue;
             int x = w.x() - w.nx() * 3, z = w.z() - w.nz() * 3, g = surface(level, x, z);
+            if (!level.has(x, z) || level.getBlockState(new BlockPos(x, p.top[i], z)).is(Blocks.LADDER)) return; // another pass builds it, or has
             if (g == Integer.MIN_VALUE || g >= p.top[i]) continue;
             for (int y = g + LADDER_FROM; y <= p.top[i]; y++) set(level, x, y, z, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, dir(-w.nx(), -w.nz())));
             return;
         }
     }
 
-    /** A hipped roof whose eaves are {@code rx}, {@code rz} blocks from the middle. */
-    private static void hip(ServerLevel level, int cx, int y, int cz, int rx, int rz, Mat m) {
-        for (int r = 0; rx - r >= 0 && rz - r >= 0; r++) for (int a = -(rx - r); a <= rx - r; a++) for (int b = -(rz - r); b <= rz - r; b++) {
-            boolean ex = Math.abs(a) == rx - r, ez = Math.abs(b) == rz - r;
-            if (!ex && !ez) continue;
-            BlockState s = rx - r == 0 || rz - r == 0 ? m.roofSlab().defaultBlockState() : m.roofStairs().defaultBlockState().setValue(StairBlock.FACING, ez ? dir(0, -b) : dir(-a, 0));
-            set(level, cx + a, y + r, cz + b, s);
+    /** The strongest tower's roof: posts on the parapet, and a round roof that rises more than it runs. */
+    private static void cone(WallSite level, int cx, int deck, int cz, int R, Mat m) {
+        for (int a = -R; a <= R; a++) for (int b = -R; b <= R; b++) if (rim(a, b, R) && (Math.abs(a) == Math.abs(b) || a == 0 || b == 0)) for (int y = 2; y <= 3; y++) set(level, cx + a, deck + y, cz + b, m.log().defaultBlockState());
+        for (int r = R + 1, y = deck + 4; r >= 0; r--, y++) {
+            for (int a = -r; a <= r; a++) for (int b = -r; b <= r; b++) {
+                if (!round(a, b, r) || round(a, b, r - 1)) continue;
+                set(level, cx + a, y, cz + b, r == 0 ? m.roofSlab().defaultBlockState() : m.roofStairs().defaultBlockState().setValue(StairBlock.FACING, Math.abs(a) >= Math.abs(b) ? dir(-a, 0) : dir(0, -b)));
+            }
+            if (r > 1 && r % 2 == 0) { y++; for (int a = -r; a <= r; a++) for (int b = -r; b <= r; b++) if (rim(a, b, r - 1)) set(level, cx + a, y, cz + b, m.planks().defaultBlockState()); }
         }
     }
 
     // ---- gates ----
 
     /** Lays the road through a gate: the blocks of the street where it has them, else a path. */
-    private static void floor(ServerLevel level, int x, int F, int z) {
+    private static void floor(ServerLevel level, int x, int F, int z) { floor(WallSite.of(level), x, F, z); }
+    private static void floor(WallSite level, int x, int F, int z) {
         BlockState g = level.getBlockState(new BlockPos(x, F, z));
         if (!WallRoads.road(g)) set(level, x, F, z, Blocks.DIRT_PATH.defaultBlockState());
         for (int y = F - 1, n = 0; n < 6 && soft(level.getBlockState(new BlockPos(x, y, z))); n++, y--) set(level, x, y, z, Blocks.DIRT.defaultBlockState());
     }
 
-    /** Looks of a town gate: two round-fronted towers with battlements, the same under peaked roofs, or one tall tower with a timber top storey. */
-    static final int TWIN = 0, TWIN_ROOFED = 1, TALL = 2;
-
-    /** A gate's own axes: {@code k} along the wall, {@code d} outward from the wall's middle. */
-    private record Frame(ServerLevel level, int cx, int cz, int nx, int nz) {
-        int x(int k, int d) { return cx - nz * k + nx * d; }
-        int z(int k, int d) { return cz + nx * k + nz * d; }
-        void put(int k, int d, int y, BlockState s) { set(level, x(k, d), y, z(k, d), s); }
-        BlockState at(int k, int d, int y) { return level.getBlockState(new BlockPos(x(k, d), y, z(k, d))); }
-        /** The direction of a step of (dk, dd) in these axes. */
-        Direction to(int dk, int dd) { return dir(-nz * dk + nx * dd, nx * dk + nz * dd); }
-        BlockState stair(Block b, int dk, int dd, boolean top) { return b.defaultBlockState().setValue(StairBlock.FACING, to(dk, dd)).setValue(StairBlock.HALF, top ? Half.TOP : Half.BOTTOM); }
-    }
-
-    /**
-     * A gate of a stone wall, its middle at (cx, cz) in the middle of the wall, floor at F, looking out along (nx, nz). A building, as real town gates are: the road goes
-     * through a deep arch five wide between projecting masses, under a drawn-up portcullis, past two open gate leaves; a chamber over it carries the wall walk. Every
-     * part stands on its own footing, so it fits a slope.
-     */
-    static void gatehouse(ServerLevel level, int cx, int F, int cz, int nx, int nz, Mat m, int style) {
-        Frame f = new Frame(level, cx, cz, nx, nz);
-        int W = F + CurtainPlan.GATE_WALK, side = style == TALL ? 5 : 9, back = style == TALL ? -3 : -2, front = style == TALL ? 3 : 4;
-        BlockState stone = m.stone().defaultBlockState();
-        for (int k = -side - 1; k <= side + 1; k++) for (int d = back - 1; d <= front + 1; d++) for (int y = W + 1; y <= W + 18; y++) if (!f.at(k, d, y).isAir()) f.put(k, d, y, AIR);
-        // the body: solid up to the wall walk, the way through it left open
-        for (int k = -side; k <= side; k++) for (int d = back; d <= front; d++) {
-            if (!mass(style, k, d)) continue;
-            boolean way = Math.abs(k) <= 2;
-            for (int y = F + 1; y <= W; y++) f.put(k, d, y, way && y < W ? AIR : stone);
-            if (way) floor(level, f.x(k, d), F, f.z(k, d)); else footing(level, f.x(k, d), F, f.z(k, d), m.stone());
-        }
-        int in = back, out = style == TALL ? 3 : 2;
-        for (int d : new int[] {in, out}) {                       // the arch, stepped to a point, on both faces
-            for (int s = -1; s <= 1; s += 2) { f.put(2 * s, d, F + 5, f.stair(m.dressedStairs(), s, 0, true)); f.put(2 * s, d, F + 6, m.dressed().defaultBlockState()); f.put(s, d, F + 6, f.stair(m.dressedStairs(), s, 0, true)); }
-        }
-        for (int k = -2; k <= 2; k++) for (int y = F + 5; y <= F + 6; y++) if (y == F + 6 || Math.abs(k) < 2) f.put(k, out - 1, y, Blocks.IRON_BARS.defaultBlockState()); // the portcullis, drawn up behind the arch
-        for (int k = -2; k <= 2; k++) for (int y = F + 5; y <= F + 6; y++) joinBars(level, new BlockPos(f.x(k, out - 1), y, f.z(k, out - 1)));
-        if (style == TALL) tall(f, W, m); else for (int s = -1; s <= 1; s += 2) flank(f, s, F, W, m, style == TWIN_ROOFED);
-        if (style != TALL) chamber(f, W, m);
-        for (int k = -side; k <= side; k++) for (int d = -1; d <= 0; d++) for (int y = W + 1; y <= W + 2; y++) f.put(k, d, y, AIR); // the wall walk goes through
-        if (m.timber()) {                                         // the gate leaves, folded back against the walls on the town side
-            Block leaf = Mat.kin(m.planks(), "_planks", "_trapdoor", Blocks.OAK_TRAPDOOR);
-            for (int s = -1; s <= 1; s += 2) for (int d = in - 2; d < in; d++) for (int y = F + 1; y <= F + 4; y++)
-                if (soft(f.at(2 * s, d, y))) f.put(2 * s, d, y, leaf.defaultBlockState().setValue(net.minecraft.world.level.block.TrapDoorBlock.FACING, f.to(-s, 0)).setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true));
-        }
-        for (int s = -1; s <= 1; s += 2) for (int d : new int[] {in - 1, out + 1}) { // a lantern on a bracket either side, both faces
-            if (!soft(f.at(3 * s, d, F + 5))) continue;
-            f.put(3 * s, d, F + 5, m.timber() ? m.fence().defaultBlockState() : m.stoneSlab().defaultBlockState());
-            BlockPos at = new BlockPos(f.x(3 * s, d), F + 5, f.z(3 * s, d));
-            level.setBlock(at, Block.updateFromNeighbourShapes(level.getBlockState(at), level, at), 2);
-            f.put(3 * s, d, F + 4, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
-        }
-        // up to the walk: a ladder in a shaft, from a doorway on the town side
-        int shaft = style == TALL ? 4 : 5;
-        for (int y = F + 1; y <= W; y++) f.put(shaft, back + 1, y, y < F + LADDER_FROM ? AIR : Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, f.to(0, -1)));
-        for (int y = F + 1; y <= F + 2; y++) f.put(shaft, back, y, AIR);
-        ramp(f, F, out + 1, 1); ramp(f, F, in - 1, -1);
-        approach(level, cx, F, cz, nx, nz, out + 1, 2);
-    }
-
-    /** Is (k, d) part of the gate's ground plan? The twin towers are round, seven across, and stand out from the wall. */
-    private static boolean mass(int style, int k, int d) { return style == TALL || Math.abs(k) <= 3 && d <= 2 || part(Math.abs(k), d); }
-
-    /** The round of a twin tower, its middle at k 6, d 1. */
-    private static boolean part(int k, int d) { return (k - 6) * (k - 6) + (d - 1) * (d - 1) <= 10; }
-
-    /** One of the twin towers from the wall walk up: a room with arrow slits, a corbelled top, and battlements or a peaked roof; a battered foot below. */
-    private static void flank(Frame f, int s, int F, int W, Mat m, boolean roofed) {
-        BlockState stone = m.stone().defaultBlockState();
-        int top = W + 5;
-        for (int k = 3; k <= 9; k++) for (int d = -2; d <= 4; d++) {
-            if (!part(k, d)) continue;
-            boolean rim = !(part(k + 1, d) && part(k - 1, d) && part(k, d + 1) && part(k, d - 1));
-            for (int y = W + 1; y <= top; y++) f.put(k * s, d, y, y == top ? m.dressed().defaultBlockState() : rim ? stone : AIR);
-        }
-        for (int y : new int[] {F + 4, W + 2}) for (int h = 0; h < 2; h++) for (int d = 3; d <= 4; d++) f.put(6 * s, d, y + h, AIR);   // arrow slits
-        for (int k = 2; k <= 10; k++) for (int d = -3; d <= 5; d++) {   // everything one block out: the corbels, the parapet on them, the foot
-            if (part(k, d)) continue;
-            int dk = 0, dd = 0;
-            if (part(k + 1, d)) dk = 1; else if (part(k - 1, d)) dk = -1; else if (part(k, d + 1)) dd = 1; else if (part(k, d - 1)) dd = -1; else continue;
-            f.put(k * s, d, top, f.stair(m.dressedStairs(), dk * s, dd, true));
-            if (!roofed) { f.put(k * s, d, top + 1, stone); if (((k + d) & 1) == 0) f.put(k * s, d, top + 2, stone); }
-            if (k > 3 && d > 1 && soft(f.at(k * s, d, F + 1)) && !soft(f.at(k * s, d, F))) f.put(k * s, d, F + 1, f.stair(m.stoneStairs(), dk * s, dd, false));
-        }
-        if (roofed) peak(f, 6 * s, 1, top + 1, 4, 4, m);
-        else f.put(6 * s, 1, top + 1, Blocks.LANTERN.defaultBlockState());
-    }
-
-    /** The room over the way between the twin towers: slits outward, a corbelled gallery with battlements over the arch. */
-    private static void chamber(Frame f, int W, Mat m) {
-        BlockState stone = m.stone().defaultBlockState();
-        for (int k = -2; k <= 2; k++) {
-            for (int d = -2; d <= 2; d++) for (int y = W + 1; y <= W + 3; y++) f.put(k, d, y, y == W + 3 || Math.abs(d) == 2 ? stone : AIR);
-            if (Math.abs(k) == 1) for (int d = -2; d <= 2; d += 4) f.put(k, d, W + 2, AIR);
-            f.put(k, 3, W + 2, f.stair(m.dressedStairs(), 0, -1, true));
-            f.put(k, 3, W + 3, stone);
-            f.put(k, 3, W + 4, stone);
-            if ((k & 1) == 0) f.put(k, 3, W + 5, stone);
-            f.put(k, -2, W + 4, stone);
-        }
-    }
-
-    /** The tall tower from the wall walk up: a stone storey, then a timber one a block wider all round, under a steep roof. */
-    private static void tall(Frame f, int W, Mat m) {
-        BlockState stone = m.stone().defaultBlockState(), plank = m.planks().defaultBlockState(), log = m.log().defaultBlockState();
-        for (int k = -5; k <= 5; k++) for (int d = -3; d <= 3; d++) {
-            boolean rim = Math.abs(k) == 5 || Math.abs(d) == 3;
-            for (int y = W + 1; y <= W + 5; y++) f.put(k, d, y, rim || y == W + 5 ? stone : AIR);
-            if (Math.abs(d) == 3 && Math.abs(k) == 3) for (int y = W + 2; y <= W + 3; y++) f.put(k, d, y, AIR);
-        }
-        for (int k = -6; k <= 6; k++) for (int d = -4; d <= 4; d++) {
-            boolean ek = Math.abs(k) == 6, ed = Math.abs(d) == 4;
-            if (!ek && !ed) { f.put(k, d, W + 6, plank); continue; }
-            if (!(ek && ed)) f.put(k, d, W + 5, f.stair(m.stoneStairs(), ek ? -Integer.signum(k) : 0, ek ? 0 : -Integer.signum(d), true));
-            f.put(k, d, W + 6, m.timber() ? axis(m.log(), f.to(ed ? 1 : 0, ed ? 0 : 1).getAxis()) : stone);
-            boolean post = ek && ed || ed && Math.abs(k) == 2 || ek && d == 0;
-            for (int y = W + 7; y <= W + 9; y++) f.put(k, d, y, post ? log : y == W + 8 && (ed ? Math.abs(k) == 4 || k == 0 : Math.abs(d) == 2) ? (m.timber() ? Blocks.GLASS_PANE.defaultBlockState() : AIR) : plank);
-        }
-        for (int k = -6; k <= 6; k++) for (int d = -4; d <= 4; d++) if (Math.abs(k) == 6 || Math.abs(d) == 4) joinBars(f.level, new BlockPos(f.x(k, d), W + 8, f.z(k, d)));
-        peak(f, 0, 0, W + 10, 7, 5, m);
-    }
-
-    /** A steep hipped roof, eaves {@code rk}, {@code rd} from its middle: every other course is a full block, so it rises more than it runs. Flat behind a parapet where houses use no wood. */
-    private static void peak(Frame f, int k0, int d0, int y, int rk, int rd, Mat m) {
-        if (!m.timber()) {
-            for (int k = -rk; k <= rk; k++) for (int d = -rd; d <= rd; d++) { f.put(k0 + k, d0 + d, y, m.stone().defaultBlockState()); if ((Math.abs(k) == rk || Math.abs(d) == rd) && ((k + d) & 1) == 0) f.put(k0 + k, d0 + d, y + 1, m.stone().defaultBlockState()); }
-            return;
-        }
-        for (int r = 0; r <= Math.min(rk, rd); r++) for (int k = -(rk - r); k <= rk - r; k++) for (int d = -(rd - r); d <= rd - r; d++) {
-            boolean ek = Math.abs(k) == rk - r, ed = Math.abs(d) == rd - r, ridge = rk == r || rd == r;
-            if (!ek && !ed) continue;
-            int at = y + r + r / 2;
-            if (ridge) { f.put(k0 + k, d0 + d, at, m.roofSlab().defaultBlockState()); continue; }
-            BlockState st = f.stair(m.roofStairs(), ed ? 0 : -Integer.signum(k), ed ? -Integer.signum(d) : 0, false);
-            if (r % 2 == 1) f.put(k0 + k, d0 + d, at, m.planks().defaultBlockState());
-            f.put(k0 + k, d0 + d, r % 2 == 1 ? at + 1 : at, st);
-        }
-    }
-
-    /** Grades the road from a gate's floor to the land, a step a block at most, five wide: earth under it where the land falls away, a cutting where it rises. Level land is not touched. */
-    private static void ramp(Frame f, int F, int from, int way) {
-        int y = F;
-        for (int n = 0, d = from; n < 14; n++, d += way) {
-            int g = surface(f.level, f.x(0, d), f.z(0, d));
-            if (g == Integer.MIN_VALUE || !road(f.at(0, d, g)) || g == y) return;
-            y = g < y ? y - 1 : y + 1;
-            for (int k = -2; k <= 2; k++) {
-                int h = surface(f.level, f.x(k, d), f.z(k, d));
-                if (h == Integer.MIN_VALUE || !road(f.at(k, d, h))) continue;
-                for (int q = h; q > y; q--) f.put(k, d, q, AIR);
-                for (int q = Math.min(h, y); q < y; q++) f.put(k, d, q, Blocks.DIRT.defaultBlockState());
-                for (int q = y + 1; q <= y + 4; q++) if (soft(f.at(k, d, q)) && !f.at(k, d, q).isAir()) f.put(k, d, q, AIR);
-                f.put(k, d, y, Blocks.DIRT_PATH.defaultBlockState());
-            }
-        }
-    }
-
-    private static BlockState axis(Block b, Direction.Axis a) { BlockState s = b.defaultBlockState(); return s.hasProperty(RotatedPillarBlock.AXIS) ? s.setValue(RotatedPillarBlock.AXIS, a) : s; }
+    static BlockState axis(Block b, Direction.Axis a) { BlockState s = b.defaultBlockState(); return s.hasProperty(RotatedPillarBlock.AXIS) ? s.setValue(RotatedPillarBlock.AXIS, a) : s; }
     private static void joinBars(ServerLevel level, BlockPos p) { BlockState s = level.getBlockState(p); if (s.is(Blocks.IRON_BARS) || s.is(Blocks.GLASS_PANE)) level.setBlock(p, Block.updateFromNeighbourShapes(s, level, p), 2); }
 
-    /** The road up to a gate, {@code half} to each side, from {@code from} blocks out for five blocks, inside and outside, on natural ground only. */
-    private static void approach(ServerLevel level, int cx, int F, int cz, int nx, int nz, int from, int half) {
-        for (int s = -1; s <= 1; s += 2) for (int k = -half; k <= half; k++) for (int d = from, last = F; d < from + (s < 0 ? CurtainPlan.REACH : 5); d++) { // on the town side as far as the street
-            int x = cx - nz * k + nx * d * s, z = cz + nx * k + nz * d * s, g = surface(level, x, z);
-            if (g == Integer.MIN_VALUE || Math.abs(g - last) > 3) break;
-            last = g;
-            if (d >= from + 5 && (Math.abs(k) > 1 || WallRoads.road(level.getBlockState(new BlockPos(x, g, z))))) break;
-            BlockState at = level.getBlockState(new BlockPos(x, g, z));
-            if (!road(at)) break;
-            if (!WallRoads.road(at)) set(level, x, g, z, Blocks.DIRT_PATH.defaultBlockState());
-            if (!level.getBlockState(new BlockPos(x, g + 1, z)).isAir()) set(level, x, g + 1, z, AIR);
-        }
-    }
-
     /** A plain arch, three wide and four high, where the ground is too steep for a gatehouse: a stone frame a block proud of the wall, a lantern over it. */
-    static void arch(ServerLevel level, int cx, int F, int cz, int nx, int nz, Mat m) {
+    static void arch(ServerLevel level, int cx, int F, int cz, int nx, int nz, Mat m) { arch(WallSite.of(level), cx, F, cz, nx, nz, m); }
+    static void arch(WallSite level, int cx, int F, int cz, int nx, int nz, Mat m) {
         for (int k = -2; k <= 2; k++) for (int d = -2; d <= 2; d++) {
             int x = cx - nz * k + nx * d, z = cz + nx * k + nz * d;
             if (Math.abs(k) == 2) { if (Math.abs(d) == 2) { for (int y = F + 1; y <= F + 5; y++) set(level, x, y, z, m.log().defaultBlockState()); footing(level, x, F, z, m.stone()); } continue; }
@@ -395,7 +327,7 @@ final class Curtain {
             floor(level, x, F, z);
         }
         for (int s = -2; s <= 2; s += 4) set(level, cx + nx * s, F + 4, cz + nz * s, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
-        approach(level, cx, F, cz, nx, nz, 3, 1);
+        TownGate.approach(land(level), cx, F, cz, nx, nz, 3, 1);
     }
 
     /** The gate of a palisade: two tall posts and a beam over the road, a lantern hanging either side. */
@@ -408,7 +340,28 @@ final class Curtain {
             if (Math.abs(k) <= 1) floor(level, x, F, z);
         }
         for (int k = -2; k <= 2; k += 4) set(level, cx - nz * k, F + 5, cz + nx * k, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
-        approach(level, cx, F, cz, nx, nz, 1, 1);
+        TownGate.approach(land(level), cx, F, cz, nx, nz, 1, 1);
+    }
+
+    /** Takes this column of a palisade gate's frame away: a beam along the line with nothing but a lantern under it, or a post of six logs or more under a slab. A house's column is neither. True when it took something. */
+    static boolean removeFrame(ServerLevel level, int x, int z, Direction.Axis along) {
+        if (level.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) return false;
+        int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, top = y;
+        if (level.getBlockState(new BlockPos(x, y, z)).is(BlockTags.WOODEN_SLABS)) y--;
+        BlockState s = level.getBlockState(new BlockPos(x, y, z));
+        if (!s.is(BlockTags.LOGS) || !s.hasProperty(RotatedPillarBlock.AXIS)) return false;
+        if (s.getValue(RotatedPillarBlock.AXIS) == along) {
+            boolean lantern = level.getBlockState(new BlockPos(x, y - 1, z)).is(Blocks.LANTERN);
+            for (int k = lantern ? 2 : 1; k <= 4; k++) if (!level.getBlockState(new BlockPos(x, y - k, z)).isAir()) return false;
+            if (lantern) set(level, x, y - 1, z, AIR);
+            set(level, x, y, z, AIR);
+            return true;
+        }
+        int n = 0;
+        while (n < 24 && level.getBlockState(new BlockPos(x, y - n, z)).is(BlockTags.LOGS)) n++;
+        if (n < 6 || top == y || !road(level.getBlockState(new BlockPos(x, y - n, z)))) return false;
+        for (int k = top; k > y - n; k--) set(level, x, k, z, AIR);
+        return true;
     }
 
     /** Takes a palisade gate's frame down again (posts, beam, lanterns, caps on the seven columns of its line). */
@@ -525,10 +478,191 @@ final class Curtain {
                     int nx = ax ? out : 0, nz = ax ? 0 : out, lo = F, hi = F;
                     if (soft(level.getBlockState(new BlockPos(cx, F + 1, cz))) && soft(level.getBlockState(new BlockPos(cx, F + 2, cz))) || !level.getBlockState(new BlockPos(cx, F + 1, cz)).is(m.stone())) { start = Integer.MIN_VALUE; before = y; continue; } // open already, or not our wall
                     for (int k = -9; k <= 9; k += 3) for (int d = -5; d <= 5; d += 10) { int g = surface(level, cx - nz * k + nx * d, cz + nx * k + nz * d); if (g == Integer.MIN_VALUE) g = F + 99; lo = Math.min(lo, g); hi = Math.max(hi, g); }
-                    if (CurtainPlan.gateFits(F, lo, hi)) gatehouse(level, cx, F, cz, nx, nz, m, TWIN); else arch(level, cx, F, cz, nx, nz, m);
+                    if (CurtainPlan.gateFits(F, lo, hi)) TownGate.gatehouse(land(level), cx, F, cz, nx, nz, m, TownGate.look(m), 0, F + CurtainPlan.GATE_WALK); else arch(level, cx, F, cz, nx, nz, m);
                     made++;
                 }
                 start = Integer.MIN_VALUE; before = y;
+            }
+        }
+        return made;
+    }
+
+    /**
+     * Lets country roads through a standing wall: the road keeps its line, its width and its ground, and gets a gate of its own ({@link #roadGate}); where there is no room for
+     * its towers the wall over it becomes the lintel of an opening five high, on a beam.
+     * A palisade loses its posts there and gets two tall ones and a beam. {@code roads}: middle lines, a point {x, z} for every block, in order. What is open is left alone,
+     * so it may be asked again whenever a road has come. Returns the openings made.
+     */
+    static int openRoads(ServerLevel level, int[] ring, List<int[]> roads, Mat m) {
+        int x0 = ring[0] - 6, z0 = ring[1] - 6, x1 = ring[0] + ring[2] + 6, z1 = ring[1] + ring[3] + 6, made = 0;
+        if (ring[4] == 1) return openPalisade(level, ring, roads, m);
+        int[] last = null, from = null;
+        int F = Integer.MIN_VALUE, start = -1;
+        for (int i = 0; i < roads.size(); i++) {
+            int[] p = roads.get(i);
+            if (last != null && Math.max(Math.abs(p[0] - last[0]), Math.abs(p[1] - last[1])) > 2) { F = Integer.MIN_VALUE; start = -1; } // another road
+            last = p;
+            int y = p[0] < x0 || p[0] > x1 || p[1] < z0 || p[1] > z1 ? Integer.MIN_VALUE : surface(level, p[0], p[1]);
+            if (y == Integer.MIN_VALUE) { F = Integer.MIN_VALUE; start = -1; continue; }
+            if (F != Integer.MIN_VALUE && y >= F + 4) { if (start < 0) start = i; continue; }
+            if (start >= 0 && i - start <= 12 && Math.abs(y - F) <= 3) {
+                int[] mid = roads.get((start + i - 1) / 2);
+                int floor = Math.max(F, y);
+                if (level.getBlockState(new BlockPos(mid[0], floor + 2, mid[1])).is(m.stone())) {
+                    if (!roadGate(level, roads.subList(Math.max(0, start - 12), Math.min(roads.size(), i + 12)), mid, floor, ring, m)) carve(level, roads.subList(Math.max(0, start - 4), Math.min(roads.size(), i + 4)), floor, m);
+                    made++;
+                }
+            }
+            start = -1; F = y;
+        }
+        return made;
+    }
+
+    /** Widest opening a road's gate spans. */
+    private static final int GATE_SPAN = 16;
+
+    /**
+     * The gate of a country road, square to the wall whatever the road's slant: a stepped arch as wide as the road needs, a raised portcullis behind it, a corbelled gallery with
+     * battlements over it, and a pair of like towers hard against its sides, each with a room the wall walk goes through and a steep roof. Paved between its sides where the road
+     * leaves ground bare. False, and nothing touched, where the wall is too low or something else stands in the towers' place.
+     */
+    private static boolean roadGate(ServerLevel level, List<int[]> way, int[] mid, int F, int[] ring, Mat m) {
+        java.util.function.BiPredicate<Integer, Integer> wall = (x, z) -> level.getBlockState(new BlockPos(x, F + 2, z)).is(m.stone());
+        int[] len = new int[4], dx = {1, -1, 0, 0}, dz = {0, 0, 1, -1};
+        for (int q = 0; q < 4; q++) while (len[q] < 14 && wall.test(mid[0] + dx[q] * (len[q] + 1), mid[1] + dz[q] * (len[q] + 1))) len[q]++;
+        boolean ax = len[0] + len[1] > len[2] + len[3];                // the wall runs along x
+        int thick = ax ? len[2] + len[3] : len[0] + len[1];
+        if (thick != 2) return false;
+        int cx = ax ? mid[0] : mid[0] + (len[0] - len[1]) / 2, cz = ax ? mid[1] + (len[2] - len[3]) / 2 : mid[1]; // the middle of its thickness
+        int out = ax ? (cz >= ring[1] + ring[3] / 2 ? 1 : -1) : cx >= ring[0] + ring[2] / 2 ? 1 : -1;
+        TownGate.Frame f = new TownGate.Frame(land(level), cx, cz, ax ? 0 : out, ax ? out : 0);
+        int a = 99, b = -99;
+        for (int k = -14; k <= 14; k++) for (int d = -2; d <= 2; d++) if (CurtainPlan.onRoad(f.x(k, d), f.z(k, d), way)) { a = Math.min(a, k); b = Math.max(b, k); }
+        int w = b - a + 1;
+        if (w < 5 || w > GATE_SPAN) return false;
+        int T = F + 2;
+        while (T < F + 14 && f.at(0, 0, T + 1).is(m.stone())) T++;
+        if (T < F + 6 || T > F + 11) return false;
+        for (int k = a - 5; k <= b + 5; k++) for (int d = -2; d <= 2; d++) {
+            BlockState s = f.at(k, d, F + 2);
+            boolean stone = s.is(m.stone());
+            if (Math.abs(d) < 2 ? !stone : !stone && !soft(s) && !s.is(Blocks.LADDER)) return false;
+            if (Math.abs(d) == 2 && surface(level, f.x(k, d), f.z(k, d)) == Integer.MIN_VALUE) return false;
+        }
+        BlockState stone = m.stone().defaultBlockState(), dressed = m.dressed().defaultBlockState();
+        for (int s = -1; s <= 1; s += 2) gateTower(f, (s < 0 ? a : b) + 3 * s, T, m);
+        int crown = Math.min(T - 1, F + 7), step = w >= 10 ? 2 : 1;       // the arch: open up to the crown, a block lower at each step towards the sides
+        for (int d = -2; d <= 2; d++) {
+            int road = Integer.MIN_VALUE;                                  // the road's own height in this row; a road that climbs keeps its slope
+            for (int k = a; k <= b; k++) for (int y = F, n = 0; n < 5; n++, y--) if (WallRoads.road(f.at(k, d, y))) { road = Math.max(road, y); break; }
+            for (int k = a; k <= b; k++) {
+                int x = f.x(k, d), z = f.z(k, d), side = Math.min(k - a, b - k), open = crown - (side < step ? 2 : side < 2 * step ? 1 : 0), g = road == Integer.MIN_VALUE ? F : road;
+                for (int y = F, n = 0; n < 5; n++, y--) if (WallRoads.road(f.at(k, d, y))) { g = y; break; }
+                if (!WallRoads.road(f.at(k, d, g))) { f.put(k, d, g, stone); footing(level, x, g - 1, z, m.stone()); }
+                if (Math.abs(d) == 2) { for (int y = g + 1; y <= T; y++) if (!f.at(k, d, y).isAir()) f.put(k, d, y, AIR); continue; }
+                for (int y = g + 1; y <= open; y++) f.put(k, d, y, AIR);
+                for (int y = open + 1; y <= T; y++) f.put(k, d, y, d != 0 && y <= crown + 1 ? dressed : stone);
+                boolean last = side == step - 1 || side == 2 * step - 1;
+                if (last && 2 * side + 1 < w && d != 0) f.put(k, d, open + 1, f.stair(m.dressedStairs(), k - a < b - k ? -1 : 1, 0, true)); // an upturned stair rounds each step off
+            }
+        }
+        for (int k = a; k <= b; k++) for (int y = crown - 1; y <= crown; y++) if (f.at(k, 0, y).isAir()) f.put(k, 0, y, Blocks.IRON_BARS.defaultBlockState()); // the portcullis, drawn up behind the arch
+        for (int k = a; k <= b; k++) for (int y = crown - 1; y <= crown; y++) joinBars(level, new BlockPos(f.x(k, 0), y, f.z(k, 0)));
+        for (int k = a; k <= b; k++) {                                     // the gallery over it, a block proud of the wall
+            for (int d = -1; d <= 1; d++) for (int y = T + 1; y <= T + 4; y++) f.put(k, d, y, AIR);
+            f.put(k, 2, T, f.stair(m.dressedStairs(), 0, -1, true));
+            f.put(k, 2, T + 1, stone);
+            if (Math.min(k - a, b - k) % 2 == 0) f.put(k, 2, T + 2, stone);
+            f.put(k, 1, T + 1, m.stoneSlab().defaultBlockState());         // a step to look out from
+            f.put(k, -1, T + 1, m.fence() == null ? stone : m.fence().defaultBlockState());
+        }
+        if (m.fence() != null) for (int k = a; k <= b; k++) { BlockPos p = new BlockPos(f.x(k, -1), T + 1, f.z(k, -1)); level.setBlock(p, Block.updateFromNeighbourShapes(level.getBlockState(p), level, p), 2); }
+        for (int s = -1; s <= 1; s += 2) for (int d : new int[] {-3, 3}) { // a lantern on a bracket either side, both faces
+            int k = (s < 0 ? a : b) + s;
+            if (!soft(f.at(k, d, F + 5)) || !soft(f.at(k, d, F + 4))) continue;
+            BlockPos at = new BlockPos(f.x(k, d), F + 5, f.z(k, d));
+            f.put(k, d, F + 5, m.fence() == null ? m.stoneSlab().defaultBlockState() : m.fence().defaultBlockState());
+            level.setBlock(at, Block.updateFromNeighbourShapes(level.getBlockState(at), level, at), 2);
+            f.put(k, d, F + 4, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        }
+        return true;
+    }
+
+    /** One of a road gate's towers, five square, its middle in the wall's: solid up to the wall walk at T, over that a room with slits the walk goes through, corbels and a steep roof. */
+    private static void gateTower(TownGate.Frame f, int k0, int T, Mat m) {
+        BlockState stone = m.stone().defaultBlockState();
+        for (int k = -3; k <= 3; k++) for (int d = -3; d <= 3; d++) for (int y = T + 1; y <= T + 14; y++) if (!f.at(k0 + k, d, y).isAir() && (Math.abs(k) < 3 || soft(f.at(k0 + k, d, y)))) f.put(k0 + k, d, y, AIR);
+        for (int k = -2; k <= 2; k++) for (int d = -2; d <= 2; d++) {
+            boolean rim = Math.abs(k) == 2 || Math.abs(d) == 2, corner = Math.abs(k) == 2 && Math.abs(d) == 2, door = Math.abs(k) == 2 && d == 0, slit = Math.abs(d) == 2 && k == 0;
+            for (int y = T - 5; y <= T; y++) f.put(k0 + k, d, y, corner ? m.dressed().defaultBlockState() : stone);
+            TownGate.footing(f.level(), f.x(k0 + k, d), T - 6, f.z(k0 + k, d), m.stone());
+            for (int y = T + 1; y <= T + 4; y++) f.put(k0 + k, d, y, y == T + 4 ? stone : !rim || door && y < T + 3 || slit && y > T + 1 && y < T + 4 ? AIR : corner ? m.dressed().defaultBlockState() : stone);
+        }
+        for (int y : new int[] {T - 3, T - 2}) f.put(k0, 2, y, AIR);      // an arrow slit in the front
+        for (int k = -3; k <= 3; k++) for (int d = -3; d <= 3; d++) {
+            boolean ek = Math.abs(k) == 3, ed = Math.abs(d) == 3;
+            if (ek != ed) f.put(k0 + k, d, T + 4, f.stair(m.dressedStairs(), ek ? -Integer.signum(k) : 0, ek ? 0 : -Integer.signum(d), true));
+        }
+        f.put(k0, 0, T + 3, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        TownGate.peak(f, k0, 0, T + 5, 3, 3, m);
+    }
+
+    /** Cuts the way of a road, its floor at most at F, out of a stone wall. */
+    private static void carve(ServerLevel level, List<int[]> way, int F, Mat m) {
+        int x0 = Integer.MAX_VALUE, z0 = x0, x1 = Integer.MIN_VALUE, z1 = x1;
+        for (int[] p : way) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
+        java.util.Set<Long> cut = new java.util.HashSet<>();
+        for (int x = x0 - 4; x <= x1 + 4; x++) for (int z = z0 - 4; z <= z1 + 4; z++) {
+            if (!CurtainPlan.onRoad(x, z, way) || !level.getBlockState(new BlockPos(x, F + 2, z)).is(m.stone())) continue;
+            cut.add(BlockPos.asLong(x, 0, z));
+            int g = F;
+            while (g > F - 4 && level.getBlockState(new BlockPos(x, g, z)).is(m.stone()) && !WallRoads.road(level.getBlockState(new BlockPos(x, g, z)))) g--; // the wall's own footing under a road that drops
+            for (int y = g + 1; y <= F + 5; y++) set(level, x, y, z, AIR);
+        }
+        for (long l : cut) {                                      // the beam it rests on, and its brackets at the sides
+            int x = BlockPos.getX(l), z = BlockPos.getZ(l);
+            boolean w = cut.contains(BlockPos.asLong(x - 1, 0, z)), e = cut.contains(BlockPos.asLong(x + 1, 0, z)), n = cut.contains(BlockPos.asLong(x, 0, z - 1)), s = cut.contains(BlockPos.asLong(x, 0, z + 1));
+            boolean stoneW = level.getBlockState(new BlockPos(x - 1, F + 4, z)).is(m.stone()), stoneE = level.getBlockState(new BlockPos(x + 1, F + 4, z)).is(m.stone());
+            boolean stoneN = level.getBlockState(new BlockPos(x, F + 4, z - 1)).is(m.stone()), stoneS = level.getBlockState(new BlockPos(x, F + 4, z + 1)).is(m.stone());
+            boolean alongX = Math.abs(way.get(way.size() - 1)[1] - way.get(0)[1]) > Math.abs(way.get(way.size() - 1)[0] - way.get(0)[0]);
+            if (soft(level.getBlockState(new BlockPos(x, F + 7, z))) && soft(level.getBlockState(new BlockPos(x, F + 6, z)))) continue; // no wall over it: a merlon's foot
+            set(level, x, F + 6, z, axis(m.log(), alongX ? Direction.Axis.X : Direction.Axis.Z));
+            Direction to = !w && stoneW ? Direction.WEST : !e && stoneE ? Direction.EAST : !n && stoneN ? Direction.NORTH : !s && stoneS ? Direction.SOUTH : null;
+            if (to != null && to.getAxis() == (alongX ? Direction.Axis.X : Direction.Axis.Z)) set(level, x, F + 5, z, m.dressedStairs().defaultBlockState().setValue(StairBlock.FACING, to).setValue(StairBlock.HALF, Half.TOP));
+        }
+    }
+
+    private static int openPalisade(ServerLevel level, int[] ring, List<int[]> roads, Mat m) {
+        int made = 0;
+        for (int side = 0; side < 4; side++) {
+            boolean ax = side < 2;
+            int len = ax ? ring[2] : ring[3], lx = ring[0] + (side == 3 ? ring[2] : 0), lz = ring[1] + (side == 1 ? ring[3] : 0);
+            boolean[] on = new boolean[len + 1];
+            List<int[]> close = roads.stream().filter(p -> ax ? Math.abs(p[1] - lz) < 5 : Math.abs(p[0] - lx) < 5).toList();
+            for (int t = 1; t < len; t++) on[t] = CurtainPlan.onRoad(lx + (ax ? t : 0), lz + (ax ? 0 : t), close);
+            for (int[] r : WallRoads.runs(on, 3)) {
+                int F = Integer.MIN_VALUE, end = r[0] + r[1] - 1; boolean posts = false, wet = false;
+                for (int t = r[0]; t <= end; t++) {
+                    int x = lx + (ax ? t : 0), z = lz + (ax ? 0 : t), y = surface(level, x, z);
+                    if (y == Integer.MIN_VALUE) { wet = true; break; }
+                    BlockState top = level.getBlockState(new BlockPos(x, y, z));
+                    posts |= (top.is(BlockTags.FENCES) || top.is(BlockTags.WOODEN_SLABS)) && level.getBlockState(new BlockPos(x, y - 1, z)).is(BlockTags.LOGS); // the palisade itself, or a post of a gate that is too narrow or beside the road
+                }
+                if (wet || !posts) continue;
+                boolean[] frame = new boolean[len + 1];
+                for (int t = Math.max(1, r[0] - 7); t <= Math.min(len - 1, end + 7); t++) frame[t] = removeFrame(level, lx + (ax ? t : 0), lz + (ax ? 0 : t), ax ? Direction.Axis.X : Direction.Axis.Z);
+                for (int t = r[0]; t <= end; t++) { removePost(level, lx + (ax ? t : 0), lz + (ax ? 0 : t)); F = Math.max(F, surface(level, lx + (ax ? t : 0), lz + (ax ? 0 : t))); }
+                BlockState cap = (m.fence() == null ? Blocks.OAK_FENCE : m.fence()).defaultBlockState();
+                for (int t = 1; t < len; t++) if (frame[t] && (t < r[0] - 1 || t > end + 1)) for (int k = 1, x = lx + (ax ? t : 0), z = lz + (ax ? 0 : t), y = surface(level, x, z); k <= 4; k++) set(level, x, y + k, z, k == 4 ? cap : m.log().defaultBlockState()); // closed again where the old gate was
+                made++;
+                if (r[1] > 14 || r[0] < 3 || end > len - 3) continue;
+                for (int t = r[0] - 1; t <= r[0] + r[1]; t++) {
+                    int x = lx + (ax ? t : 0), z = lz + (ax ? 0 : t);
+                    boolean post = t == r[0] - 1 || t == r[0] + r[1];
+                    if (post) { removePost(level, x, z); for (int y = F + 1; y <= F + 7; y++) set(level, x, y, z, m.log().defaultBlockState()); footing(level, x, F, z, m.log()); set(level, x, F + 8, z, m.roofSlab().defaultBlockState()); }
+                    else set(level, x, F + 6, z, axis(m.log(), ax ? Direction.Axis.X : Direction.Axis.Z));
+                    if (t == r[0] || t == r[0] + r[1] - 1) set(level, x, F + 5, z, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+                }
             }
         }
         return made;

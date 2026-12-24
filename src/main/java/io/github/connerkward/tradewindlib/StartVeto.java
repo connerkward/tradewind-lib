@@ -238,6 +238,20 @@ public final class StartVeto {
     private static final java.util.Set<net.minecraft.world.level.levelgen.structure.StructureStart> VETTED =
             java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
 
+    /** The start with our wall or ruin added is as good as the one it was made from: it is not judged again (MM-638). */
+    static net.minecraft.world.level.levelgen.structure.StructureStart derived(net.minecraft.world.level.levelgen.structure.StructureStart from, net.minecraft.world.level.levelgen.structure.StructureStart to) {
+        if (VETTED.contains(from)) VETTED.add(to);
+        return to;
+    }
+
+    /**
+     * What the site rules look at: the village without the wall, ruin and guards this mod added. A wall goes round the houses and reaches down into the
+     * ground, so with it in the footprint a village that had passed was thrown away for the water or the slope outside it (MM-638).
+     */
+    static List<net.minecraft.world.level.levelgen.structure.StructurePiece> judged(List<net.minecraft.world.level.levelgen.structure.StructurePiece> pieces) {
+        return pieces.stream().filter(p -> !(p instanceof TownWallPiece || p instanceof RuinPiece || p instanceof GarrisonPiece)).toList();
+    }
+
     /**
      * Run the veto on a start and return it, or INVALID_START when vetoed. Used by the generate hook ({@code StructureGenerateMixin}) and
      * by the attach hook ({@code StructureAttachMixin}): the generate hook sees only what {@code Structure.generate} of the BASE class
@@ -249,24 +263,76 @@ public final class StartVeto {
             RandomState rs, long seed, ChunkPos cp, Structure self, net.minecraft.world.level.levelgen.structure.StructureStart start, LevelHeightAccessor lha) {
         if (start == null || !start.isValid() || VETTED.contains(start)) return start;
         try {
-            String fitWhy = terrainFit(access, gen, rs, self, start, lha);
+            List<net.minecraft.world.level.levelgen.structure.StructurePiece> own = judged(start.getPieces());
+            net.minecraft.world.level.levelgen.structure.StructureStart bare = own.isEmpty() || own.size() == start.getPieces().size() ? start
+                    : new net.minecraft.world.level.levelgen.structure.StructureStart(self, cp, start.getReferences(), new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(own));
+            String fitWhy = terrainFit(access, gen, rs, self, bare, lha);
             if (fitWhy != null) {
                 var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
                 TradewindLib.LOGGER.info("start veto: {} at {} {}", key, start.getBoundingBox().getCenter(), fitWhy);
                 return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
             }
-            String why = check(access, gen, biomes, rs, seed, cp, self, start::getBoundingBox,
-                    () -> start.getPieces().stream().map(net.minecraft.world.level.levelgen.structure.StructurePiece::getBoundingBox).toList(), lha);
+            String why = check(access, gen, biomes, rs, seed, cp, self, bare::getBoundingBox,
+                    () -> bare.getPieces().stream().map(net.minecraft.world.level.levelgen.structure.StructurePiece::getBoundingBox).toList(), lha);
             if (why != null) {
                 var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
                 TradewindLib.LOGGER.info("start veto: {} at {} {}", key, start.getBoundingBox().getCenter(), why);
                 return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
             }
-            VETTED.add(start);
+            var dry = dryHouses(access, gen, biomes, rs, self, cp, start, lha);
+            VETTED.add(dry);
+            return dry;
         } catch (RuntimeException e) {
             TradewindLib.LOGGER.warn("start veto skipped: {}", e.toString());
         }
         return start;
+    }
+
+    /**
+     * MM-626: the start without the houses that would stand on water ({@link io.github.connerkward.tradewindlib.siting.DryHouses}), or the start itself when
+     * none would. Land villages only: those the site check covers and that do not own their water front ({@link VillageBank#bankable}).
+     */
+    private static net.minecraft.world.level.levelgen.structure.StructureStart dryHouses(RegistryAccess access, ChunkGenerator gen, BiomeSource biomes, RandomState rs, Structure self,
+            ChunkPos cp, net.minecraft.world.level.levelgen.structure.StructureStart start, LevelHeightAccessor lha) {
+        VetoSettings cfg = TradewindLib.settings();
+        if (cfg == null || cfg.houseMaxWetShare() >= 1.0 || self.step() != GenerationStep.Decoration.SURFACE_STRUCTURES) return start;
+        var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
+        if (key == null) return start;
+        String id = key.toString();
+        if (!matches(cfg.siteCheckPattern(), id) || matches(cfg.floatAllowPattern(), id) || !VillageBank.bankable(id)) return start;
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> pool = new ArrayList<>();
+        List<io.github.connerkward.tradewindlib.siting.DryHouses.Piece> plots = new ArrayList<>();
+        for (var pc : start.getPieces()) {
+            if (!(pc instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe)) continue;   // walls, ruins and add-ons judge their own ground
+            BoundingBox b = pc.getBoundingBox();
+            pool.add(pc);
+            plots.add(new io.github.connerkward.tradewindlib.siting.DryHouses.Piece(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(),
+                    String.valueOf(pe.getElement()).toLowerCase(java.util.Locale.ROOT),
+                    pe.getElement().getProjection() == net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.TERRAIN_MATCHING));
+        }
+        if (plots.size() < 2) return start;
+        boolean[] out = io.github.connerkward.tradewindlib.siting.DryHouses.leaveOut(plots, new TerrainView() {
+            @Override public int ground(int x, int z) { return gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, lha, rs) - 1; }
+            @Override public int surface(int x, int z) { return gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs) - 1; }
+            @Override public int sea() { return gen.getSeaLevel(); }
+            /** vanilla's surface rule: swamp ground whose top block is y 62 (mangrove swamp: 60 to 62) becomes water where the swamp noise is not negative */
+            @Override public boolean puddle(int x, int z) {
+                int top = surface(x, z);
+                if (top > 62 || top < 60) return false;
+                var biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2, rs.sampler());
+                return (top == 62 && biome.is(net.minecraft.world.level.biome.Biomes.SWAMP) || biome.is(net.minecraft.world.level.biome.Biomes.MANGROVE_SWAMP))
+                        && rs.getOrCreateNoise(net.minecraft.world.level.levelgen.Noises.SWAMP).getValue(x, 0, z) >= 0;
+            }
+        }, cfg.houseMaxWetShare());
+        java.util.Set<net.minecraft.world.level.levelgen.structure.StructurePiece> gone = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.StringJoiner names = new java.util.StringJoiner(", ");
+        for (int i = 0; i < out.length; i++) if (out[i]) { gone.add(pool.get(i)); names.add(plots.get(i).name().replaceAll(".*\\[|\\].*", "") + " " + plots.get(i).minX() + "," + plots.get(i).minY() + "," + plots.get(i).minZ()); }
+        if (gone.isEmpty()) return start;
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> kept = new ArrayList<>(start.getPieces());
+        kept.removeIf(gone::contains);
+        TradewindLib.LOGGER.info("dry houses: {} at {} left out {} of {} pieces that would stand on water: {}", id, cp, gone.size(), plots.size(), names);
+        return new net.minecraft.world.level.levelgen.structure.StructureStart(self, cp, start.getReferences(),
+                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(kept));
     }
 
     // ---- MM-D633: terrain fit: no surface structure on a pedestal or over a drop ----

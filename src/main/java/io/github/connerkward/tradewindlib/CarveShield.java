@@ -42,7 +42,8 @@ public final class CarveShield {
         return false;
     }
 
-    private static final Map<DiskConfiguration, Boolean> CARVES = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    /** By identity: hashing a disk's whole rule tree for every column took longer than carving it (MM-383). */
+    private static final Map<DiskConfiguration, Boolean> CARVES = new com.google.common.collect.MapMaker().weakKeys().makeMap();
 
     /** A disk whose output (fallback or any rule) is a fixed air or water state. Weighted / random providers are never carves. */
     public static boolean carves(DiskConfiguration cfg) {

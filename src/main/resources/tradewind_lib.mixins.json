@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "io.github.connerkward.tradewindlib.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["StructureGenerateMixin", "StructurePlacementAccessor", "StructureTemplatePoolAccessor", "RazeMixin", "WallMixin", "StructureAttachMixin", "DiskShieldMixin", "StreamsKeepBandMixin", "StreamsSupportMixin", "StructureValidBiomeMixin", "BiomesStatusMixin", "CreateStructuresFallbackMixin"],
+  "mixins": ["StructureGenerateMixin", "StructurePlacementAccessor", "StructureTemplatePoolAccessor", "RazeMixin", "WallMixin", "StructureAttachMixin", "DiskShieldMixin", "StreamsKeepBandMixin", "StreamsSupportMixin", "StructureValidBiomeMixin", "BiomesStatusMixin", "CreateStructuresFallbackMixin", "BaseHeightMixin", "StructureStartsStepMixin", "OneAtATimeMixin", "NoiseCellsMixin"],
   "injectors": { "defaultRequire": 0 }
 }

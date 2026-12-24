@@ -53,10 +53,15 @@ public final class RazedGen {
         RuinPiece ruin = new RuinPiece(TradewindLib.RUIN_PIECE.get(), RuinRules.RUINED, RazedVillages.ruinSeed(seed, cp.x, cp.z), sea, boxes, List.of(), all);
         ruin.looted = true;
         kept.add(ruin);
+        // a ruin already: after the ruin pass, which leaves it alone (MM-640)
+        List<BoundingBox> taken = new ArrayList<>(), camp = new ArrayList<>(boxes);
+        for (StructurePiece p : kept) if (p instanceof TownWallPiece w) taken.addAll(w.takes()); else if (p != ruin) taken.add(p.getBoundingBox());
+        RuinedLandmark mark = RuinedLandmark.of(key.toString(), all, taken, gen, rs, tm, seed, cp, lha);
+        if (mark != null) { kept.add(mark); camp.add(mark.getBoundingBox()); }
         // after the ruin pass, so nobody is posted inside a wall that is about to fall (MM-401)
-        kept.addAll(IllagerHold.pieces(all, boxes, gen, rs, tm, seed, cp, lha));
+        kept.addAll(IllagerHold.pieces(all, camp, gen, rs, tm, seed, cp, lha));
         TradewindLib.LOGGER.info("razed village overlay: {} at {} (dropped {} inhabitant pieces)", key, all.getCenter(), dropped);
-        return new StructureStart(self, cp, refs, new PiecesContainer(kept));
+        return StartVeto.derived(start, new StructureStart(self, cp, refs, new PiecesContainer(kept)));
     }
 
     private static boolean powderForced(String id, StructureStart start, ChunkGenerator gen, RandomState rs, LevelHeightAccessor lha) {

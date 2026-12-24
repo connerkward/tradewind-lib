@@ -25,6 +25,10 @@ import net.minecraft.world.level.block.state.BlockState;
  *   <li>closes thin shallow pockets: water at most 1 deep within {@link #POCKET_REACH} is filled, so no 1-block moat is left between the new bank and
  *       the old shore.</li>
  * </ol>
+ * A house template whose lowest layer is its floor stands one block above a sea-level river, with air between: (1) finds no block on the water there. So
+ * inside a house's own box ({@link #footing}) the ground is built up to the floor under every block of the lowest layer, and the open rest of the box
+ * (porch, yard, the corners round a gable) becomes bank at the water line (MM-626). Swamp villages keep their stilts over the water ({@link #STILTS}).
+ *
  * Writes only the chunk it is given, from the piece geometry and that chunk's own blocks, so the result does not depend on the order the chunks run in.
  * Settlements that own their water (canal towns, cliff villages, harbours, port towns, ocean and boardwalk villages) are not touched.
  */
@@ -38,8 +42,24 @@ public final class VillageBank {
     /** Kill switch for experiments only: -Dtradewind.villageBank=false. */
     static final boolean ON = !"false".equals(System.getProperty("tradewind.villageBank"));
 
+    /** Settlement ids built on stilts over open water on purpose: the open part of their boxes stays water, only posts get a footing. */
+    public static final Pattern STILTS = Pattern.compile("swamp|mangrove|beach");
+    /** How far below a house's lowest layer water may lie and still be under the house (a bridge deck or a house up on the bank is not). */
+    public static final int FOOTING_GAP = 4;
+
+    /**
+     * Pure: up to which y a column inside a house's box is built up when open water stands at {@code waterY} below its lowest layer {@code minY}, or
+     * {@link Integer#MIN_VALUE} for not at all. Water at or above {@code minY} is the template's own (a well, a farm, a fishing hut).
+     */
+    public static int footing(int minY, int waterY, boolean foot, boolean stilts, boolean plannedStream) {
+        if (waterY >= minY || waterY < minY - FOOTING_GAP) return Integer.MIN_VALUE;
+        if (foot) return minY - 1;
+        return stilts || plannedStream ? Integer.MIN_VALUE : waterY;
+    }
+
     /** A piece box {minX, minY, minZ, maxX, maxY, maxZ} and whether it is a street (terrain-matching jigsaw element). */
-    public record Box(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean street) {
+    public record Box(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean street, boolean stilts, boolean waterside) {
+        public Box(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean street) { this(minX, minY, minZ, maxX, maxY, maxZ, street, false, false); }
         boolean inside(int x, int z) { return x >= minX && x <= maxX && z >= minZ && z <= maxZ; }
         /** round (Euclidean) horizontal distance from the box, 0 inside */
         double dist(int x, int z) {
@@ -90,13 +110,21 @@ public final class VillageBank {
             near = Math.min(near, d);
             if (b.street()) nearStreet = Math.min(nearStreet, d);
         }
-        if (depth <= BANK_DEPTH && near <= BANK_REACH) return Fill.BANK;
+        if ((depth <= BANK_DEPTH || noiseDryAbove) && near <= BANK_REACH) return Fill.BANK;   // dry terrain however deep: a cave or ravine flooded at sea level (MM-626)
         if (nearStreet <= QUAY_REACH) return Fill.QUAY;
         if (depth <= 1 && near <= POCKET_REACH) return Fill.BANK;
         return Fill.NONE;
     }
 
+    private static boolean nearHouse(List<Box> boxes, int x, int z) {
+        for (Box b : boxes) if (b.dist(x, z) <= BANK_REACH) return true;
+        return false;
+    }
+
     private static boolean water(BlockState s) { return s.getFluidState().is(FluidTags.WATER) && (s.is(Blocks.WATER) || s.canBeReplaced()); }
+
+    /** Water, or the ice a cold biome froze it to. Not for blocks inside a template: an igloo's ice is its own. */
+    private static boolean lake(BlockState s) { return water(s) || s.is(Blocks.ICE); }
 
     private static boolean soft(BlockState s) {   // floats on or grows in the water: lily pads, seagrass, kelp
         return s.isAir() || s.is(Blocks.LILY_PAD) || s.is(Blocks.SEAGRASS) || s.is(Blocks.TALL_SEAGRASS) || s.is(Blocks.KELP) || s.is(Blocks.KELP_PLANT);
@@ -145,7 +173,9 @@ public final class VillageBank {
                     boolean filled = false;
                     for (int y = top; y > low; y--) {
                         BlockState s = level.getBlockState(m.set(x, y, z));
-                        if (!water(s) || !level.getBlockState(m.set(x, y + 1, z)).isSolid()) continue;
+                        if (!water(s)) continue;
+                        BlockState above = level.getBlockState(m.set(x, y + 1, z));
+                        if (!above.isSolid() || above.is(Blocks.ICE)) continue;   // the ice of a frozen lake is no building: below
                         int yy = y;
                         while (yy > low && water(level.getBlockState(m.set(x, yy, z)))) {
                             level.setBlock(m, (y - yy < 3 ? Blocks.DIRT : Blocks.STONE).defaultBlockState(), 2);
@@ -154,6 +184,22 @@ public final class VillageBank {
                         filled = true;
                         y = yy;
                     }
+                    for (Box b : boxes) {
+                        if (b.street() || b.waterside() || !b.inside(x, z)) continue;   // a pier, a fishing hut or a bridge keeps the water under it
+                        int waterY = b.minY() - 1;
+                        while (waterY > low && waterY >= b.minY() - FOOTING_GAP && soft(level.getBlockState(m.set(x, waterY, z)))) waterY--;
+                        if (!lake(level.getBlockState(m.set(x, waterY, z)))) continue;
+                        boolean foot = level.getBlockState(m.set(x, b.minY(), z)).isSolid();
+                        int to = footing(b.minY(), waterY, foot, b.stilts(), !foot && streams != null && streams.waterWithin(x, z, x, z, 3, Integer.MIN_VALUE / 2));
+                        if (to == Integer.MIN_VALUE) continue;
+                        int bed = waterY;
+                        while (bed > low && (lake(level.getBlockState(m.set(x, bed, z))) || soft(level.getBlockState(m)))) bed--;
+                        for (int yy = bed + 1; yy <= to; yy++)
+                            level.setBlock(m.set(x, yy, z), (yy == to && !foot ? Blocks.GRASS_BLOCK : to - yy < 3 ? Blocks.DIRT : Blocks.STONE).defaultBlockState(), 2);
+                        if (level.getBlockState(m.set(x, to + 1, z)).is(Blocks.LILY_PAD)) level.setBlock(m, Blocks.AIR.defaultBlockState(), 2);
+                        filled = true;
+                        break;
+                    }
                     if (filled) under++;
                     continue;
                 }
@@ -161,15 +207,14 @@ public final class VillageBank {
                 int y = top;
                 while (y > low && soft(level.getBlockState(m.set(x, y, z)))) y--;
                 BlockState t = level.getBlockState(m.set(x, y, z));
-                if (!water(t)) continue;
+                if (!lake(t)) continue;
                 int waterY = y, bed = y;
-                while (bed > low && (water(level.getBlockState(m.set(x, bed, z))) || soft(level.getBlockState(m)))) bed--;
-                if (bed <= low) continue;
+                while (bed > low && (lake(level.getBlockState(m.set(x, bed, z))) || soft(level.getBlockState(m)))) bed--;
                 boolean inStart = false;
                 for (int[] st : starts) if (x >= st[0] - 4 && x <= st[2] + 4 && z >= st[1] - 4 && z <= st[3] + 4) { inStart = true; break; }
                 boolean stream = streams != null && streams.waterWithin(x, z, x, z, 3, Integer.MIN_VALUE / 2);
-                Fill f = decide(boxes, x, z, waterY, bed, !stream && inStart && noiseDry != null && waterY - bed <= BASIN_DEPTH && noiseDry.test(x, z, waterY), stream);
-                if (f == Fill.NONE) continue;
+                Fill f = decide(boxes, x, z, waterY, bed, !stream && inStart && noiseDry != null && (waterY - bed <= BASIN_DEPTH || nearHouse(boxes, x, z)) && noiseDry.test(x, z, waterY), stream);
+                if (f == Fill.NONE || bed <= low && f == Fill.QUAY) continue;
                 for (int yy = bed + 1; yy <= waterY; yy++) {
                     BlockState put = f == Fill.QUAY ? (yy == waterY ? Blocks.STONE_BRICKS : Blocks.STONE).defaultBlockState()
                             : (yy == waterY ? Blocks.GRASS_BLOCK : waterY - yy < 3 ? Blocks.DIRT : Blocks.STONE).defaultBlockState();

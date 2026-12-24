@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Hillside town walls (MM-187): the wall follows the ground, stops at cliffs, hugs the houses. */
+/** Hillside town walls (MM-187, MM-529): level stretches between towers, no wall at cliffs, close round the houses. */
 class CurtainPlanTest {
     /** An L of houses: the south-east quarter is empty. */
     private static final List<int[]> HOUSES = List.of(new int[] {0, 0, 9, 9}, new int[] {20, 0, 29, 9}, new int[] {40, 0, 49, 9}, new int[] {60, 0, 69, 9},
@@ -22,14 +22,55 @@ class CurtainPlanTest {
         }
     }
 
-    @Test void neverTallerOnASlope() {
-        CurtainPlan p = CurtainPlan.of(HOUSES, List.of(), (x, z) -> 64 + (int) Math.floor(z * 0.6)); // 45 blocks of rise over the town
-        for (int i = 0; i < p.cells.size(); i++) if (!p.open[i]) {
-            int h = p.top[i] - p.ground[i];
-            boolean gate = false; for (CurtainPlan.Gate g : p.gates) gate |= p.apart(g.at(), i) <= 7;
-            assertTrue(gate || h >= CurtainPlan.HEIGHT - 1 && h <= CurtainPlan.MOST, "height " + h + " at " + i);
+    private static final List<int[]> BLOCK = List.of(new int[] {0, 0, 99, 99});
+
+    @Test void aWallAndNoDamOnASlope() {
+        for (double slope : new double[] {0, 0.1, 0.2, 0.3, 0.45, 0.6}) {
+            CurtainPlan p = CurtainPlan.of(HOUSES, List.of(), (x, z) -> 64 + (int) Math.floor(z * slope));
+            for (int i = 0; i < p.cells.size(); i++) if (!p.open[i]) {
+                int h = p.top[i] - p.ground[i];
+                boolean gate = false; for (CurtainPlan.Gate g : p.gates) gate |= p.apart(g.at(), i) <= 13;
+                assertTrue(gate || h >= CurtainPlan.LOW && h <= CurtainPlan.LEVEL + CurtainPlan.LOW, "slope " + slope + ": height " + h + " at " + i);
+            }
+            if (slope > 0.2) assertTrue(p.watch >= 0 && p.cells.get(p.watch).z() < 90 && p.top[p.watch] == p.towers.stream().mapToInt(t -> p.top[t]).max().orElse(0), "the strongest tower at the top of the town");
         }
-        assertTrue(p.watch >= 0 && p.ground[p.watch] > 100, "watchtower at the top of the town");
+    }
+
+    /** Conner, 2026-12-24: "stone towers are too frequent on this wall." */
+    @Test void aTowerAboutEveryFiftyBlocks() {
+        for (double slope : new double[] {0, 0.1, 0.2, 0.3, 0.5}) {
+            CurtainPlan p = CurtainPlan.of(BLOCK, List.of(new int[] {50, 90, 52, 140}), (x, z) -> 64 + (int) Math.floor(z * slope));
+            assertTrue(p.towers.size() >= 6 && p.towers.size() <= 9, "slope " + slope + ": " + p.towers.size() + " towers on " + p.cells.size() + " blocks");
+            for (int a : p.towers) for (int b : p.towers) if (a != b) assertTrue(p.apart(a, b) >= 20, "slope " + slope + ": towers " + p.apart(a, b) + " apart");
+        }
+    }
+
+    @Test void theWalkIsLevelBetweenTowers() {
+        CurtainPlan p = CurtainPlan.of(BLOCK, List.of(new int[] {50, 90, 52, 140}), (x, z) -> 64 + z / 8);
+        int n = p.cells.size(), steps = 0;
+        for (int i = 0; i < n; i++) {
+            if (p.top[i] == p.top[(i + 1) % n]) continue;
+            final int at = i;
+            boolean tower = p.towers.stream().anyMatch(t -> p.apart(t, at) <= 1), gate = p.gates.stream().anyMatch(g -> p.apart(g.at(), at) <= 24);
+            assertTrue(tower || gate, "a step in the open at " + i);
+            if (!tower) { steps++; assertEquals(1, Math.abs(p.top[i] - p.top[(i + 1) % n]), "stairs to the gate"); }
+        }
+        assertTrue(steps < 20);
+    }
+
+    @Test void aPostOnTheLineLiftsNothing() {
+        CurtainPlan p = CurtainPlan.of(BLOCK, List.of(), (x, z) -> x % 17 == 0 || z % 19 == 0 ? 70 : 64);
+        for (int i = 0; i < p.cells.size(); i++) assertTrue(p.top[i] <= 71, "top " + p.top[i] + " at " + i);
+    }
+
+    @Test void aTowerJoinsTheWallsOnBothSides() {
+        CurtainPlan p = CurtainPlan.of(HOUSES, List.of(), (x, z) -> 64 + z / 4);
+        for (int t : p.towers) {
+            CurtainPlan.Cell c = p.cells.get(t), q = p.cells.get(Math.floorMod(t - 1, p.cells.size()));
+            int r = t == p.watch ? CurtainPlan.STRONG : CurtainPlan.TOWER;
+            assertNotEquals(Integer.MIN_VALUE, p.walk(t, c.ax(), c.az(), r), "on from " + c);
+            assertNotEquals(Integer.MIN_VALUE, p.walk(t, -q.ax(), -q.az(), r), "back from " + c);
+        }
     }
 
     @Test void aCliffNeedsNoWall() {
@@ -75,11 +116,47 @@ class CurtainPlanTest {
 
     private static long south(CurtainPlan p) { return p.gates.stream().filter(g -> p.cells.get(g.at()).nz() == 1).count(); }
 
+    @Test void noTwoGatehousesSideBySide() {
+        CurtainPlan p = CurtainPlan.of(BLOCK, List.of(new int[] {40, 90, 42, 140}, new int[] {62, 90, 64, 140}), (x, z) -> 64);
+        assertEquals(2, south(p));
+        assertEquals(1, p.gates.stream().filter(g -> g.house() && p.cells.get(g.at()).nz() == 1).count());
+    }
+
     @Test void aGatehouseStandsOnASlopeButNotOnACliffside() {
         List<int[]> road = List.of(new int[] {-20, 13, 60, 15});
         assertTrue(CurtainPlan.of(HOUSES, road, (x, z) -> 64 + z * 2 / 3).gates.stream().anyMatch(CurtainPlan.Gate::house), "two in three: towers on their own footings");
         CurtainPlan p = CurtainPlan.of(HOUSES, road, (x, z) -> 64 + 2 * z);
         assertTrue(p.gates.stream().noneMatch(CurtainPlan.Gate::house), "the hill would bury the wall walk");
         assertFalse(p.gates.isEmpty());
+    }
+
+    /** MM-580: a country road is there first. It crosses at a slant; no corner, tower or gatehouse stands on it. */
+    @Test void letsACountryRoadThrough() {
+        for (double slope : new double[] {0, 0.3, 0.6, 1, -0.5, -1.4}) for (int off = -10; off <= 80; off += 6) {
+            List<int[]> road = new java.util.ArrayList<>();
+            for (double x = -120; x <= 190; x += 1 / Math.max(1, Math.abs(slope))) road.add(new int[] {(int) Math.round(x), (int) Math.round(off + (x - 30) * slope)});
+            CurtainPlan p = CurtainPlan.of(HOUSES, List.of(new int[] {-20, 13, 60, 15}), road, (x, z) -> 64);
+            String at = "slope " + slope + " off " + off;
+            boolean through = false;
+            for (int i = 0; i < p.cells.size(); i++) {
+                CurtainPlan.Cell c = p.cells.get(i);
+                if (CurtainPlan.onRoad(c.x(), c.z(), road)) { through = true; assertTrue(p.road[i] || p.open[i], at + ": wall across the road at " + c); }
+                if (c.corner()) assertFalse(CurtainPlan.onRoad(c.x(), c.z(), road), at + ": a corner on the road at " + c);
+            }
+            for (int t : p.towers) { CurtainPlan.Cell c = p.cells.get(t); for (int a = -3; a <= 3; a++) for (int b = -4; b <= 2; b++)
+                assertFalse(CurtainPlan.onRoad(c.x() + c.ax() * a + c.nx() * b, c.z() + c.az() * a + c.nz() * b, road), at + ": a tower on the road at " + c); }
+            for (CurtainPlan.Gate g : p.gates) assertFalse(p.road[g.at()], at + ": gate and road in one place");
+            for (int[] r : p.roadRuns()) assertTrue(r[1] >= 6 && r[1] <= CurtainPlan.ROAD_RUN, at + ": opening " + r[1] + " wide");
+            if (slope == 0.6 && off > 10 && off < 60) assertTrue(through && !p.roadRuns().isEmpty(), at + ": it must cross the wall");
+        }
+    }
+
+    /** A generated village's street pieces are squares: one that leaves through the wall gets its gate whichever way it goes out. */
+    @Test void aSquareStreetPieceGetsItsGate() {
+        for (int[] out : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            int x = 40 + out[0] * 45, z = 40 + out[1] * 45;
+            CurtainPlan p = CurtainPlan.of(List.of(new int[] {0, 0, 80, 80}), CurtainPlan.lines(List.of(new int[] {x - 8, z - 8, x + 7, z + 7})), (a, b) -> 64);
+            assertTrue(p.gates.stream().map(g -> p.cells.get(g.at())).anyMatch(c -> c.nx() == out[0] && c.nz() == out[1] && Math.abs(c.x() - x) <= 8 && Math.abs(c.z() - z) <= 8), "no gate for a street to " + out[0] + " " + out[1]);
+        }
     }
 }

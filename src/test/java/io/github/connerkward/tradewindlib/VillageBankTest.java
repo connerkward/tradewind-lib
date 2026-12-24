@@ -11,6 +11,24 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The river-bank decision for a column outside the village's pieces (water surface y 62). */
 class VillageBankTest {
     static final VillageBank.Box HOUSE = new VillageBank.Box(0, 62, 0, 10, 72, 10, false);
+    /** MM-626: a CTOV house (floor y 64) over a sea-level river (62) hung one block above open water. */
+    @Test
+    void aHouseStandsOnGroundNotOverTheRiver() {
+        assertEquals(63, VillageBank.footing(64, 62, true, false, false));                    // under the floor: up to it
+        assertEquals(62, VillageBank.footing(64, 62, false, false, false));                   // open corner of the box: bank at the water line
+        assertEquals(Integer.MIN_VALUE, VillageBank.footing(62, 62, false, false, false));    // a well's own water
+        assertEquals(Integer.MIN_VALUE, VillageBank.footing(75, 62, true, false, false));     // up on the bank
+        assertEquals(Integer.MIN_VALUE, VillageBank.footing(63, 62, false, true, false));     // a swamp house keeps the water between its stilts
+        assertEquals(Integer.MIN_VALUE, VillageBank.footing(64, 62, false, false, true));     // a planned stream keeps its channel
+    }
+
+    @Test
+    void piersAndFishingHutsKeepTheirWater() {
+        assertTrue(SettlementSupportFeature.waterside("LegacySingle[Left[ctov:village/plains/jobsite/fisherman]]"));
+        assertTrue(SettlementSupportFeature.waterside("Single[Left[x:village/Dock_1]]"));
+        assertFalse(SettlementSupportFeature.waterside("LegacySingle[Left[minecraft:village/snowy/houses/snowy_small_house_7]]"));
+    }
+
     static final VillageBank.Box STREET = new VillageBank.Box(20, 61, 0, 24, 63, 30, true);
 
     @Test void shallowWaterBesideAPieceAtTheWaterLineBecomesBank() {
@@ -61,5 +79,14 @@ class VillageBankTest {
         assertEquals(BANK, VillageBank.decide(List.of(HOUSE), 13, 5, 62, 60, true, false));
         assertEquals(NONE, VillageBank.decide(List.of(HOUSE), 13, 5, 62, 60, true, true), "Streams carves after the noise: dry noise, still a stream");
         assertEquals(NONE, VillageBank.decide(List.of(STREET), 26, 10, 62, 54, false, true), "no quay across a stream either");
+    }
+
+    /** MM-626: a ravine flooded at sea level beside a house, where the generator's terrain is dry land, gets its bank at any depth; a deep river does not. */
+    @Test
+    void aFloodedRavineBesideAHouseIsBanked() {
+        assertEquals(VillageBank.Fill.BANK, VillageBank.decide(List.of(HOUSE), 13, 5, 62, 40, true, false));
+        assertEquals(VillageBank.Fill.NONE, VillageBank.decide(List.of(HOUSE), 13, 5, 62, 40, false, false));
+        assertEquals(VillageBank.Fill.NONE, VillageBank.decide(List.of(HOUSE), 13, 5, 62, 40, true, true));
+        assertEquals(VillageBank.Fill.NONE, VillageBank.decide(List.of(HOUSE), 30, 5, 62, 40, true, false));
     }
 }

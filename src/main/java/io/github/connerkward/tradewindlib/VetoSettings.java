@@ -46,6 +46,8 @@ public interface VetoSettings {
      * village_plains of gen7 at -480,-2624, which G3s was made for.
      */
     default double footprintMaxShallowShare() { return 0.30; }
+    /** MM-626: a house of a land village with water on at least this share of its own plot is left out ({@link io.github.connerkward.tradewindlib.siting.DryHouses}). 1.0 = off. */
+    default double houseMaxWetShare() { return 0.15; }
     /** Footprint rule G6: most share of footprint columns lying more than 3 blocks below the structure's lowest y (a rigid pad hanging in the air). */
     default double footprintMaxHangShare() { return 0.30; }
     /**

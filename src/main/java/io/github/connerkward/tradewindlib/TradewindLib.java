@@ -29,6 +29,9 @@ public final class TradewindLib {
             PIECES.register("ruin", () -> (StructurePieceType) (ctx, t) -> new RuinPiece(TradewindLib.RUIN_PIECE.get(), t));
     public static final DeferredHolder<StructurePieceType, StructurePieceType> GARRISON_PIECE =
             PIECES.register("garrison", () -> (StructurePieceType) (ctx, t) -> new GarrisonPiece(t));
+    /** The landmark of a razed village (Growing Villages' bell tower), as a ruin (MM-640). */
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> RUINED_LANDMARK =
+            PIECES.register("ruined_landmark", () -> (StructurePieceType) (ctx, t) -> new RuinedLandmark(ctx, t));
 
     /** The shared village wall (MM-D628). canal-towns also registers {@code tradewind_canal_villages:town_wall} (same class) so its existing saves load. */
     public static final DeferredHolder<StructurePieceType, StructurePieceType> TOWN_WALL =
@@ -81,7 +84,10 @@ public final class TradewindLib {
             LOGGER.info("keep-ground table (MM-D507): {}", g == null ? "none in this world, keepAreaBuffer off" : g.size() + " kept chunks");
             if (g != null && sr) LOGGER.info("streams keep band: Streams Reflowing features skipped within {} chunks of the keep (streamKeepBand; 0 = off)", RazedConfig.STREAM_KEEP_BAND.get());
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Load e) -> { if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l) WorldFacts.open(l); });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Save e) -> { if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l) WorldFacts.saveLater(l); });
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
+            WorldFacts.close();
             long n = io.github.connerkward.tradewindlib.streams.StreamsKeepBand.SKIPPED.getAndSet(0);
             if (n > 0) LOGGER.info("streams keep band: {} Streams feature placements skipped this run", n);
             long w = io.github.connerkward.tradewindlib.streams.StreamsSupport.DROPPED.getAndSet(0);

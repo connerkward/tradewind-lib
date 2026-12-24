@@ -217,6 +217,69 @@ public final class RuinRules {
      */
     public static int hangingCap(long seed, int x, int z) { return timberCapOf(minSurvival(seed, x, z, 2)); }
 
+    // ---- outline (MM-654, MM-D856): a ruin still reads as the building it was ------------------------------------------
+    //
+    // On top of the survival field most buildings keep one end standing: from one side to about the middle walls, gable and the roof's bare rafters
+    // stay up to full height, then the break line falls away to the low walls of the rest. Pure function of the building's box, so every chunk agrees.
+
+    /** Share of buildings that keep an end standing; the others are down to their low walls. */
+    public static final double STANDING_SHARE = 0.85;
+    static final int FULL = 999;
+
+    /** Which end of a building stands. {@code from} = coordinate of that end, {@code dir} = +1 / -1 into the building, {@code len} = its extent that way, {@code height} = blocks above ground. */
+    public record Outline(boolean alongX, int from, int dir, int len, int height) {
+        /** Highest kept block above the column's base at (x, z): {@link #FULL} in the standing end, 0 past the break. */
+        int cap(long seed, int x, int z) {
+            double u = ((alongX ? x : z) - from) * dir / (double) Math.max(1, len - 1);
+            double edge = 0.48 + 0.24 * (smooth(seed, 61, x, z, 3) - 0.5);
+            if (u <= edge) return FULL;
+            return (int) Math.max(0, Math.round(height * (1 - (u - edge) / 0.35)));
+        }
+
+        /** As {@link #cap}, lowest over the columns up to {@code r} away. */
+        int cap(long seed, int x, int z, int r) {
+            int m = FULL;
+            for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) m = Math.min(m, cap(seed, x + dx, z + dz));
+            return m;
+        }
+    }
+
+    /** The outline a building with this box keeps; null = nothing stands (a lane, a lamp post, a flat plot, or one of the few that fell completely). */
+    public static Outline outline(long seed, int x0, int y0, int z0, int x1, int y1, int z1) {
+        int w = x1 - x0 + 1, d = z1 - z0 + 1, h = y1 - y0 + 1;
+        if (Math.min(w, d) < 5 || h < 6 || unit(seed, x0, y0, z0, 62) >= STANDING_SHARE) return null;
+        boolean alongX = w == d ? unit(seed, x0, y0, z0, 63) < 0.5 : w > d, low = unit(seed, x0, y0, z0, 64) < 0.5;
+        return new Outline(alongX, alongX ? (low ? x0 : x1) : (low ? z0 : z1), low ? 1 : -1, alongX ? w : d, h);
+    }
+
+    /** The boards between two rafters: a roof block of the standing end that is gone. {@code across}: the block's coordinate along the ridge. */
+    static boolean betweenRafters(int across) { return Math.floorMod(across, 3) != 0; }
+
+    /**
+     * {@link #razeAct} for a building that keeps an {@link Outline}. Walls and posts stand up to the higher of the two caps; of the roof only the rafters
+     * (every third row of stairs) and the ridge stay; upper floors keep patches.
+     * @param across coordinate along the ridge for a roof stair ({@code Integer.MIN_VALUE} for any other block)
+     */
+    public static Act razeAct(long seed, int x, int y, int z, Family f, int rel, int variant, Climate climate, boolean terrace, boolean hanging, Outline o, int across) {
+        Act a = razeAct(seed, x, y, z, f, rel, variant, climate, terrace, hanging);
+        if (a != Act.REMOVE || o == null || !(structural(f) || f == Family.FENCE)) return a;
+        if (rel > (hanging ? o.cap(seed, x, z, 1) : o.cap(seed, x, z))) return Act.REMOVE;
+        if (across != Integer.MIN_VALUE && hanging && betweenRafters(across)) return Act.REMOVE;
+        if (hanging && f == Family.PLANKS && smooth(seed, 65, x, z, 3) > 0.55) return Act.REMOVE;
+        return weathered(seed, x, y, z, f, variant, climate);
+    }
+
+    /** How a kept block of a wall or roof has aged: charred timber, moss and cracks in stone. */
+    private static Act weathered(long seed, int x, int y, int z, Family f, int variant, Climate climate) {
+        boolean burnt = variant == BURNT;
+        double r2 = unit(seed, x, y, z, 2), m = unit(seed, x, y, z, 4), b = unit(seed, x, y, z, 3);
+        if (!isStone(f)) return b < (burnt ? 0.9 : 0.5) ? Act.BURN : Act.KEEP;
+        if (burnt) return b < 0.5 ? Act.BURN : (f == Family.STONE_BRICKS && r2 < 0.25 ? Act.CRACKED : Act.KEEP);
+        if (f == Family.MASONRY) return Act.KEEP;
+        if (f == Family.STONE_BRICKS && m < 0.2) return Act.CRACKED;
+        return m < mossShare(climate) ? Act.MOSSY : Act.KEEP;
+    }
+
     /** Share of ruined stone that turns mossy. */
     public static double mossShare(Climate c) {
         return switch (c) { case JUNGLE, SWAMP -> 0.85; case TEMPERATE -> 0.45; case TAIGA -> 0.35; case SNOWY -> 0.1; case DRY -> 0.02; };

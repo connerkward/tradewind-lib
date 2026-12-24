@@ -43,6 +43,19 @@ public final class RazedTowns {
     /** Structure ids starting with {@code idPrefix} belong to a village mod whose flag is {@code flag}: razed only while it reads true. Longest prefix wins. */
     public static void registerOwner(String idPrefix, BooleanSupplier flag) { OWNERS.put(idPrefix, flag); }
 
+    private static volatile java.util.function.BiFunction<String, Long, String> landmarks;
+
+    /**
+     * Ruined landmark buildings for razed villages (MM-640). {@code pick} gets the village's shared style ({@link Palettes#styleId}) and a seed of its own and answers
+     * a template id, or several with commas between them (the first that finds room is built), or null for none. JDK types only, so a mod can register by reflection. The template: a ruin already, floor in layer 0, door on the side x = 0.
+     */
+    public static void registerLandmarks(java.util.function.BiFunction<String, Long, String> pick) { landmarks = pick; }
+
+    static String landmark(String style, long seed) {
+        var pick = landmarks;
+        return pick == null ? null : pick.apply(style, seed);
+    }
+
     /** Replace the settings source (canal-towns keeps its original config keys working through this). */
     public static void overrideSettings(Settings s) { override = s; }
 

@@ -175,6 +175,52 @@ public final class Plan {
         return p;
     }
 
+    /**
+     * For a town that gets a wall: the waterfront street two rows wider for its last six blocks at both ends of the platform. A corner tower
+     * stands on the street's first rows there, and without this its gate was left 2 wide beside the tower (MM-270).
+     */
+    public void widenQuayEnds() {
+        for (int side = -1; side <= 1; side += 2) {
+            int end = side < 0 ? U0 : U1 - 1;
+            while (in(end, q) && get(end, q) != STREET) end -= side;
+            if (in(end, q)) fillIf(Math.min(end, end - 5 * side), Math.max(end, end - 5 * side), q + 4, q + 5, STREET, LOT);
+        }
+    }
+
+    /** Is this place open water, or lower than it? */
+    public interface Wet { boolean at(int u, int v); }
+
+    /** Columns outside the platform that belong to the way out of a walled town's waterfront gates: three under the wall, four before it. */
+    public static final int WAY_OUT = 7;
+
+    /**
+     * The way out of a walled town's two waterfront gates (MM-680): four blocks wide from the gate to the bank path, which can lie rows further up
+     * or down the bank. Where there is no ground the way is built like the quay (STREET), and so is the bank path after it as far as the first dry
+     * land; if there is none, the path stays as it was. No house lot is left where the wall itself stands. Call it after the wall is planned: the wall goes round every STREET cell it finds.
+     */
+    public void waysOut(Wet wet) {
+        for (int side = -1; side <= 1; side += 2) {
+            int end = side < 0 ? U0 : U1 - 1;
+            while (in(end, q) && get(end, q) != STREET) end -= side;
+            int near = end + 4 * side, far = end + WAY_OUT * side;
+            if (!in(end, q) || !in(far, q)) continue;
+            for (int u = end + side; u != near + side; u += side) for (int v = V0; v < V1; v++) if (get(u, v) == SPILL_LOT) set(u, v, NONE);   // the wall stands here: no house in it
+            int b = spillBank[(far - U0) / 16], lo = q + 2, hi = q + 5;             // the corner tower stands on the first two rows
+            for (int u = end + side; u != far + side; u += side) for (int v = lo; v <= hi; v++) way(u, v, wet);
+            if (b == Integer.MIN_VALUE) continue;
+            for (int u = near; u != far + side; u += side) for (int v = Math.min(lo, b + 1); v <= Math.max(hi, b + 4); v++) way(u, v, wet);
+            int dry = far + side;
+            while (in(dry, q) && spillBank[(dry - U0) / 16] != Integer.MIN_VALUE && wet.at(dry, spillBank[(dry - U0) / 16] + 2)) dry += side;
+            if (!in(dry, q) || spillBank[(dry - U0) / 16] == Integer.MIN_VALUE) continue;
+            for (int u = far + side; u != dry; u += side) for (int v = V0; v < V1; v++) if (get(u, v) == PATH) set(u, v, STREET);
+        }
+    }
+
+    private void way(int u, int v, Wet wet) {
+        byte t = get(u, v);
+        if (t == NONE || t == SPILL_LOT || t == PATH) set(u, v, wet.at(u, v) ? STREET : PATH);
+    }
+
     private void joinPath(int u, int va, int vb) {
         for (int v = Math.min(va, vb); v <= Math.max(va, vb) + 2; v++) {
             byte t = get(u, v);

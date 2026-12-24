@@ -32,7 +32,25 @@ public final class RazedConfig {
                      "chunks of a kept chunk. New terrain there is blended toward the kept terrain, which Streams' plan never sees, so its water hung in the air",
                      "(gen8, 2026-12-16). 8 covers the whole blending range. 0 = off. No effect in worlds without kept chunks.")
             .defineInRange("streamKeepBand", 8, 0, 32);
+    public static final ModConfigSpec.BooleanValue REMEMBER_WORLD = B
+            .comment("Keep ground heights and building-site answers that were worked out from the seed in the world's data folder, so no mod works them out again.")
+            .define("rememberWorldFacts", true);
+
+    public static final ModConfigSpec.BooleanValue PARALLEL_SITES = B
+            .comment("Look for the building sites of Tradewind structures (gorge bridges, rugged mines, harbours) on several processor threads while land is made.",
+                     "Other mods' structures are still made one at a time. The world comes out the same; false = everything waits in one line, as in the plain game.")
+            .define("parallelOwnSites", true);
+
+    public static final ModConfigSpec.BooleanValue KEEP_CELLS = B
+            .comment("Keep the last few 4x4 patches of ground noise each thread worked out: finding a place for a bridge or a village asks for thousands of neighbouring ground heights.",
+                     "The answers are the same; false = every height is worked out from nothing, as in the plain game.")
+            .define("keepNoiseCells", true);
+
     public static final ModConfigSpec SPEC = B.build();
+
+    /** False until the config is loaded. */
+    public static boolean keepNoiseCells() { return SPEC.isLoaded() && KEEP_CELLS.get(); }
+    public static boolean parallelOwnSites() { return SPEC.isLoaded() && PARALLEL_SITES.get(); }
 
     private static volatile Pattern ids;
     private static volatile String idsSrc;

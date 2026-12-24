@@ -134,4 +134,18 @@ class MajorSpacingTest {
         assertEquals("rival", MajorSpacing.blocker(own, java.util.List.of(r), 4, 4).entry().id());
         assertNull(MajorSpacing.blocker(own, java.util.List.of(new MajorSpacing.Rival(e(0, 1, "rival", false), 9)), 4, 4));
     }
+
+    /** A village is not judged by the ruin (or wall) this mod put round it (MM-638: walled villages by water were thrown away on the second look). */
+    @Test
+    void ourOwnPiecesAreNotJudged() {
+        var house = new net.minecraft.world.level.levelgen.structure.BoundingBox(0, 64, 0, 8, 70, 8);
+        var round = new net.minecraft.world.level.levelgen.structure.BoundingBox(-60, 24, -60, 60, 90, 60);
+        var village = new RuinPiece(null, 0, 1L, 63, java.util.List.of(), java.util.List.of(), round);
+        var other = new net.minecraft.world.level.levelgen.structure.StructurePiece((net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType) null, 0, house) {
+            @Override protected void addAdditionalSaveData(net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext c, net.minecraft.nbt.CompoundTag t) {}
+            @Override public void postProcess(net.minecraft.world.level.WorldGenLevel l, net.minecraft.world.level.StructureManager m, net.minecraft.world.level.chunk.ChunkGenerator g,
+                    net.minecraft.util.RandomSource r, net.minecraft.world.level.levelgen.structure.BoundingBox b, net.minecraft.world.level.ChunkPos c, net.minecraft.core.BlockPos p) {}
+        };
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(other), StartVeto.judged(java.util.List.of(other, village)));
+    }
 }

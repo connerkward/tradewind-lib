@@ -102,6 +102,7 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
                     for (long l : e.getValue()) {
                         StructureStart start = starts.computeIfAbsent(id + "@" + l, k -> {
                             ChunkPos sp = new ChunkPos(l);
+                            if (!level.hasChunk(sp.x, sp.z)) return null;   // out of the region's reach: asking anyway writes a whole crash report first, half a second each (MM-383)
                             try {
                                 return level.getChunk(sp.x, sp.z, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(s);
                             } catch (RuntimeException ex) {
@@ -138,13 +139,17 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
     private static void bank(WorldGenLevel level, ChunkPos cp, java.util.Set<StructureStart> starts, java.util.Set<String> ids) {
         List<VillageBank.Box> near = new ArrayList<>();
         int r = VillageBank.POCKET_REACH;
+        var reg = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
         for (StructureStart st : starts) for (StructurePiece p : st.getPieces()) {
-            if (p instanceof RuinPiece) continue;   // the razed overlay's box is the whole village: no ground of its own
+            if (p instanceof RuinPiece || p instanceof TownWallPiece) continue;   // the razed overlay's and the wall's box is the whole village: no ground of its own
+            ResourceLocation sid = reg.getKey(st.getStructure());
+            boolean stilts = sid != null && VillageBank.STILTS.matcher(sid.toString()).find();
             BoundingBox b = p.getBoundingBox();
             if (b.maxX() + r < cp.getMinBlockX() || b.minX() - r > cp.getMaxBlockX() || b.maxZ() + r < cp.getMinBlockZ() || b.minZ() - r > cp.getMaxBlockZ()) continue;
             near.add(new VillageBank.Box(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(),
                     p instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe
-                            && pe.getElement().getProjection() == net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.TERRAIN_MATCHING));
+                            && pe.getElement().getProjection() == net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.TERRAIN_MATCHING, stilts,
+                    p instanceof BridgePiece || p instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece q && waterside(String.valueOf(q.getElement()))));
         }
         if (near.isEmpty()) return;
         List<int[]> boxes = new ArrayList<>();
@@ -228,6 +233,11 @@ public final class SettlementSupportFeature extends Feature<NoneFeatureConfigura
         }
         for (Pattern p : ps) if (p.matcher(id).find()) return true;
         return false;
+    }
+
+    /** A pool element that belongs at or over water (the same names {@link io.github.connerkward.tradewindlib.siting.DryHouses} keeps there). */
+    static boolean waterside(String element) {
+        return io.github.connerkward.tradewindlib.siting.DryHouses.WATERSIDE.matcher(element.toLowerCase(java.util.Locale.ROOT)).find();
     }
 
     public static boolean enabled() {

@@ -72,11 +72,19 @@ public final class RivalExistence {
     /** True when the structure would generate at chunk pc (errors count as existing: never hide a real rival on a bug). */
     public static boolean exists(RegistryAccess access, ChunkGenerator gen, RandomState rs, long seed, ChunkPos pc, Structure s, LevelHeightAccessor lha) {
         return memo(new Key(s, seed, System.identityHashCode(rs), pc.toLong()), () -> {
+            var id = PredictedGround.on() ? null : access.registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getKey(s);
+            LongInts known = id == null ? null : WorldFacts.of(rs).table("starts " + id);
+            int before = known == null ? LongInts.NONE : known.get(pc.toLong());
+            if (before != LongInts.NONE) return before == 1;
             try {
                 BiomeSource bs = gen.getBiomeSource();
-                if (!biomeOk(bs, rs, gen, pc, s)) return false;
+                if (!biomeOk(bs, rs, gen, pc, s)) { if (known != null) known.put(pc.toLong(), 0); return false; }
                 var ctx = new Structure.GenerationContext(access, gen, bs, rs, null, seed, pc, lha, b -> true);
-                return beyondBiome(s, ctx, new BlockPos(pc.getMiddleBlockX(), gen.getSeaLevel(), pc.getMiddleBlockZ()));
+                Structure inner = Litho.wraps(s) ? Litho.delegate(s) : s;
+                boolean settled = !(inner instanceof CoarseExistence c) || c.settled(ctx);   // asked first: an answer begun before the streams were known is not final
+                boolean yes = beyondBiome(s, ctx, new BlockPos(pc.getMiddleBlockX(), gen.getSeaLevel(), pc.getMiddleBlockZ()));
+                if (known != null && settled) known.put(pc.toLong(), yes ? 1 : 0);
+                return yes;
             } catch (RuntimeException e) {
                 TradewindLib.LOGGER.debug("rival existence test failed for {}: {}", s, e.toString());
                 return true;

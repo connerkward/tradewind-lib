@@ -57,6 +57,9 @@ public final class RuinPiece extends StructurePiece implements net.neoforged.neo
         this.looted = t.getBoolean("looted");
     }
 
+    /** For a road mod (see {@link TownWallPiece#roadRing}): the ruin of an ordinary village only changes its houses, so nothing of it stands in a road's way (empty). Null in a canal town. */
+    public int[] roadRing() { return looted ? new int[0] : null; }
+
     private static List<BoundingBox> boxes(ListTag l) {
         List<BoundingBox> out = new ArrayList<>();
         for (int i = 0; i < l.size(); i++) { int[] a = l.getIntArray(i); out.add(new BoundingBox(a[0], a[1], a[2], a[3], a[4], a[5])); }
@@ -99,7 +102,8 @@ public final class RuinPiece extends StructurePiece implements net.neoforged.neo
         for (var start : sm.startsForStructure(chunkPos, st -> reg.wrapAsHolder(st).is(net.minecraft.tags.StructureTags.VILLAGE))) {
             if (!start.isValid()) continue;
             for (StructurePiece p : start.getPieces()) {
-                if (p instanceof AddonPiece) continue;   // add-ons are ruins of themselves, or intact on purpose (their mod's flag): not razed a second time
+                if (p instanceof AddonPiece || p instanceof TownWallPiece) continue;   // a wall's box is the whole village, and it breaks down by itself (MM-629)
+                 // add-ons are ruins of themselves, or intact on purpose (their mod's flag): not razed a second time
                 BoundingBox pb = p.getBoundingBox();
                 if (pb.intersects(mine) && pb.intersects(chunkBox)) { Ctx c = raze(level, pb, chunkBox); if (c != null) cs.add(c); }
             }
@@ -157,6 +161,7 @@ public final class RuinPiece extends StructurePiece implements net.neoforged.neo
             }
         }
         int[] base = RuinRules.columnBases(w, dd, lowest, sup);
+        final RuinRules.Outline outline = RuinRules.outline(seed, b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ());   // from the whole box, so both sides of a chunk edge agree
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
             int ci = (x - x0) * dd + (z - z0);
             int bs = base[ci];
@@ -171,7 +176,7 @@ public final class RuinPiece extends StructurePiece implements net.neoforged.neo
                 boolean hanging = !belowStruct && y > bs;
                 belowStruct = RuinRules.structural(f);
                 boolean terrace = RuinRules.isStone(f) && retained(level, x, y, z);
-                RuinRules.Act a = cut && !terrace ? RuinRules.Act.REMOVE : RuinRules.razeAct(seed, x, y, z, f, y - bs, variant, climate, terrace, hanging);
+                RuinRules.Act a = cut && !terrace ? RuinRules.Act.REMOVE : RuinRules.razeAct(seed, x, y, z, f, y - bs, variant, climate, terrace, hanging, outline, RuinBlocks.across(s, x, z));
                 if (a == RuinRules.Act.REMOVE && RuinRules.structural(f)) cut = true;
                 if (a == RuinRules.Act.KEEP) continue;
                 BlockState n = RuinBlocks.apply(a, f, s);

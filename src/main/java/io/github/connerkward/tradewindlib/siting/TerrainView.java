@@ -9,5 +9,7 @@ public interface TerrainView {
     /** top including water (WORLD_SURFACE_WG) */
     int surface(int x, int z);
     int sea();
+    /** Dry in the heights, but flooded one block deep when the surface is painted (vanilla's swamp rule). */
+    default boolean puddle(int x, int z) { return false; }
     default boolean wet(int x, int z) { return surface(x, z) - ground(x, z) > MAX_WATER; }
 }

@@ -39,6 +39,8 @@ public abstract class StructureAttachMixin {
             StructureStart out = StartVeto.guard(sl.registryAccess(), gen, gen.getBiomeSource(), sl.getChunkSource().randomState(), sl.getSeed(),
                     start.getChunkPos(), structure, start, sl);
             if (!out.isValid()) { ci.cancel(); return; }
+            // MM-626: the start lost its houses on water: store the shorter one instead (it is vetted, so this hook runs once more for walls and ruins only)
+            if (out != start) { ((net.minecraft.world.level.StructureManager) (Object) this).setStartForStructure(pos, structure, out, access); ci.cancel(); return; }
             // MM-407: village walls run here too. A start another mod rebuilds or retries never returns through Structure.generate's RETURN handlers (1840,384:
             // site rules ran through this attach hook, the wall handler never entered), so the wall pass is attached where the start is stored. A start that
             // already has its wall (or was walled by the generate hook) is left alone by WallGen.maybe; the wall start is stored in place of this one.

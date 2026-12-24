@@ -15,7 +15,7 @@ import java.util.List;
  *
  * <p>Gates sit where the village's own street pieces leave the footprint (MM-D625): one gate per street end on each side, the main
  * gate (wagon-sized, {@link WagonGate#MAIN_W}) on the side with the most street ends, the others {@link WagonGate#ENTRY_W} wide. A village with
- * no street at its edge still gets one main gate (Q56 A), on the south side.
+ * no street at its edge still gets one main gate (Q56 A), where the street that ends nearest to the wall points at it.
  */
 public final class VillageWalls {
     private VillageWalls() {}
@@ -50,7 +50,8 @@ public final class VillageWalls {
         int ox = x0 - MARGIN, oz = z0 - MARGIN;
         int uR = x1 + MARGIN - ox, vB = z1 + MARGIN - oz;
         if (uR + 1 > maxSide || vB + 1 > maxSide || uR < 12 || vB < 12) return null;
-        List<int[]> gates = gates(streets, x0, z0, x1, z1, ox, oz, uR, vB);
+        List<int[]> gates = gates(StreetWays.lines(streets), x0, z0, x1, z1, ox, oz, uR, vB);
+        if (gates.isEmpty()) gates.add(nearest(StreetWays.lines(streets), buildings, ox, oz, uR, vB));
         int[] cells = WallRing.closedRing(0, uR, 0, vB, gates);
         return new Ring(ox, oz, 0, uR, 0, vB, cells, core.size(), buildings.size() - core.size(), gates.size());
     }
@@ -98,6 +99,31 @@ public final class VillageWalls {
         return in;
     }
 
+    /** No street crosses the line (Q56 A: one main gate all the same): it stands where the street that ends nearest to the wall would reach it, with no house between; without one in the middle of the front. */
+    private static int[] nearest(List<int[]> streets, List<int[]> houses, int ox, int oz, int uR, int vB) {
+        int[] best = {0, uR / 2, WagonGate.MAIN_W};
+        int gap = Integer.MAX_VALUE;
+        for (int[] s : streets) {
+            int runs = StreetWays.runs(s);
+            if (runs == 0) continue;                                     // a bare box: where its path runs is not known
+            for (int side = runs > 0 ? 2 : 0, end = side + 2; side < end; side++) {
+                int mid = runs > 0 ? (s[1] + s[3]) / 2 : (s[0] + s[2]) / 2, at = mid - (runs > 0 ? oz : ox), len = runs > 0 ? vB : uR;
+                int[] way = switch (side) {
+                    case 0 -> new int[]{mid - 2, oz, mid + 2, s[1]};
+                    case 1 -> new int[]{mid - 2, s[3], mid + 2, oz + vB};
+                    case 2 -> new int[]{ox, mid - 2, s[0], mid + 2};
+                    default -> new int[]{s[2], mid - 2, ox + uR, mid + 2};
+                };
+                int far = runs > 0 ? way[2] - way[0] : way[3] - way[1];
+                if (at < 8 || at > len - 8 || far < 0 || far >= gap) continue;
+                boolean free = true;
+                for (int[] h : houses) free &= h[0] > way[2] || h[2] < way[0] || h[1] > way[3] || h[3] < way[1];
+                if (free) { gap = far; best = new int[]{side, at, WagonGate.MAIN_W}; }
+            }
+        }
+        return best;
+    }
+
     /** {side, centre, width} runs; sides 0 front (low z), 1 back, 2 left (low x), 3 right. */
     static List<int[]> gates(List<int[]> streets, int x0, int z0, int x1, int z1, int ox, int oz, int uR, int vB) {
         List<int[]> raw = new ArrayList<>();            // side, centre (ring u or v) of a street that crosses the wall line
@@ -124,7 +150,7 @@ public final class VillageWalls {
             if (!clash) out.add(new int[]{r[0], c, w});
         }
         boolean hasMain = false;
-        if (raw.isEmpty()) { out.add(new int[]{0, uR / 2, WagonGate.MAIN_W}); return out; }          // Q56 A: no street at the edge, one fallback main gate
+        if (raw.isEmpty()) return out;
         for (int[] g : out) if (g[0] == main && !hasMain) { g[2] = WagonGate.MAIN_W; hasMain = true; }
         return out;
     }
