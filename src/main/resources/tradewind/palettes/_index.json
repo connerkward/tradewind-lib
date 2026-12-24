@@ -15,7 +15,11 @@
    "tidal_ocean"
   ],
   [
-   "^ctov:.*village_(plains|plains_fortified|dark_forest|mushroom)$",
+   "^ctov:.*village_plains_fortified$",
+   "ctov_plains_fortified"
+  ],
+  [
+   "^ctov:.*village_(plains|dark_forest|mushroom)$",
    "ctov_plains"
   ],
   [
@@ -160,6 +164,10 @@
   [
    "ctov:village/snowy",
    "ctov_snowy"
+  ],
+  [
+   "ctov:village/plains_fortified",
+   "ctov_plains_fortified"
   ],
   [
    "ctov:village/",

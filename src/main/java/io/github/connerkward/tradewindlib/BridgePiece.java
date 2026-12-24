@@ -59,6 +59,7 @@ public final class BridgePiece extends StructurePiece {
     public final String part, variant, wood;
     public final int ou, ov, y0, rot, a, b, D;
     public final long seed;
+    /** no longer read (one local wood since 0.7.43); kept so older canal-towns jars and saves still load */
     public final boolean mixed;
     public final double ruin;
     public final int[] top;
@@ -98,18 +99,18 @@ public final class BridgePiece extends StructurePiece {
     }
 
     private BridgeGen.Grid make() {
-        BridgeGen.Wood w = new BridgeGen.Wood(wood, mixed);
+        BridgeGen.Wood w = BridgeGen.Wood.of(wood);
         return switch (part) {
             case BRIDGE -> GorgeGen.isGorge(variant)
                     ? GorgeGen.bridge(new GorgeGen.Bridge(top, D, seed, variant, w, ruin))
                     : BridgeGen.bridge(new BridgeGen.Bridge(top, D, seed, variant, w, ruin));
-            case TENT -> BridgeGen.shifted(BridgeGen.tent(seed, a, b), -1);
-            case TOWER -> BridgeGen.tower(seed, a);
-            case BARRICADE -> BridgeGen.barricade(seed);
-            case FIRE -> BridgeGen.fire(seed);
-            case CAGE -> BridgeGen.cage(seed);
+            case TENT -> BridgeGen.shifted(BridgeGen.tent(seed, a, b, w), -1);
+            case TOWER -> BridgeGen.tower(seed, a, w);
+            case BARRICADE -> BridgeGen.barricade(seed, w);
+            case FIRE -> BridgeGen.fire(seed, w);
+            case CAGE -> BridgeGen.cage(seed, w);
             case RAZED -> BridgeGen.razedHouse(seed, a, b);
-            case WELL -> BridgeGen.razedWell(seed);
+            case WELL -> BridgeGen.razedWell(seed, w);
             default -> new BridgeGen.Grid();
         };
     }
@@ -168,7 +169,6 @@ public final class BridgePiece extends StructurePiece {
         if (id.equals("$burnt_log")) st = RuinBlocks.first(RuinRules.burntCandidates(RuinRules.Family.LOG), null);
         else if (id.equals("$burnt_planks")) st = RuinBlocks.first(RuinRules.burntCandidates(RuinRules.Family.PLANKS), null);
         else if (id.equals("$ash")) st = RuinBlocks.ash();
-        else if (id.equals("$ominous_banner")) st = Blocks.WHITE_BANNER.defaultBlockState();
         else {
             Optional<Block> bl = RuinBlocks.block(id);
             st = bl.isEmpty() || (bl.get() == Blocks.AIR && !id.equals("minecraft:air")) ? null : bl.get().defaultBlockState();
@@ -206,13 +206,15 @@ public final class BridgePiece extends StructurePiece {
                 if (!cur.isAir() && cur.getFluidState().isEmpty() && !cur.is(Blocks.BEDROCK)) lv.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 return;
             }
+            if (id.equals("$windflag")) {   // Create Atmospherics' wind flag, with the raiders' banner design; nothing at all when the mod is absent (MM-D593)
+                var patterns = lv.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN);
+                var lead = Raid.getLeaderBannerInstance(patterns).get(net.minecraft.core.component.DataComponents.BANNER_PATTERNS);
+                if (WindFlags.place(lv, p, net.minecraft.world.item.DyeColor.WHITE, WindFlags.upright(lead, patterns)))   // the raiders' face upright, not on its side
+                    TradewindLib.LOGGER.info("bridge outpost: wind flag placed at {}", p);
+                return;
+            }
             BlockState st = state(c);
             lv.setBlock(p, st, Block.UPDATE_CLIENTS);
-            if (id.equals("$ominous_banner") && lv.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.BannerBlockEntity banner) {
-                banner.fromItem(Raid.getLeaderBannerInstance(lv.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN)),
-                        net.minecraft.world.item.DyeColor.WHITE);
-                banner.setChanged();
-            }
             String loot = c.prop("loot");
             if (loot != null) {
                 BlockEntity be = lv.getBlockEntity(p);

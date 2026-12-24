@@ -16,6 +16,8 @@ import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -32,16 +34,36 @@ public final class RivalExistence {
     record Key(Structure structure, long seed, int rs, long chunk) {}
 
     static final int MAX = 40_000;
-    private static final Map<Key, Boolean> MEMO = new ConcurrentHashMap<>();
+    private static final Map<Key, FutureTask<Boolean>> MEMO = new ConcurrentHashMap<>();
 
-    /** Memoised decision: computes at most once per key; clears wholesale when the bound is hit (cheap, still correct). */
+    /**
+     * Memoised decision: computes exactly once per key even when several Country Roads scan threads ask at once (the first caller runs it, the others
+     * wait for its answer; the map only ever holds the cheap task, never a bin lock around the compute, so a compute may itself touch the map).
+     * Clears wholesale when the bound is hit (cheap, still correct: pure function of the key).
+     */
     static boolean memo(Key key, BooleanSupplier compute) {
-        Boolean v = MEMO.get(key);
-        if (v != null) return v;
-        boolean r = compute.getAsBoolean();
-        if (MEMO.size() >= MAX) MEMO.clear();
-        MEMO.put(key, r);
-        return r;
+        FutureTask<Boolean> task = MEMO.get(key);
+        if (task == null) {
+            if (MEMO.size() >= MAX) MEMO.clear();
+            FutureTask<Boolean> mine = new FutureTask<>(compute::getAsBoolean);
+            task = MEMO.putIfAbsent(key, mine);
+            if (task == null) {
+                task = mine;
+                mine.run();
+            }
+        }
+        try {
+            return task.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            MEMO.remove(key, task);
+            return compute.getAsBoolean();
+        } catch (ExecutionException e) {
+            MEMO.remove(key, task);   // a failed compute is not remembered
+            if (e.getCause() instanceof RuntimeException re) throw re;
+            if (e.getCause() instanceof Error er) throw er;
+            throw new IllegalStateException(e.getCause());
+        }
     }
 
     static int size() { return MEMO.size(); }

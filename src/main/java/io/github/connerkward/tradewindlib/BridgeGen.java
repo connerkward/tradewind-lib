@@ -17,7 +17,7 @@ import java.util.Map;
  * <p>The bridge: an old, heavy stone arch bridge (piers 3 rows, solid spandrels, deck at dy {@code D}, walkway u -2..2, parapet at
  * u +-3), worn (mossy, cracked, cobble), then broken (centre span down, rubble, parapet gone, potholes) and re-made by a later hand:
  * {@code RETROFIT} = a competent timber trestle (log stringers and bents, plank deck, fence rails) on the surviving piers and the rubble;
- * {@code ILLAGER} = the same ruin put back together in a hurry (mismatched planks, scrap fence, scaffolding, ladders, craters).</p>
+ * {@code ILLAGER} = the same ruin put back together in a hurry (scrap planks, scrap fence, ladders, craters; never scaffolding, MM-D746).</p>
  */
 public final class BridgeGen {
     private BridgeGen() {}
@@ -65,13 +65,26 @@ public final class BridgeGen {
     }
 
     // ---------------------------------------------------------------- materials
-    /** Wood species set; {@code mixed} = every timber block draws its own species (the illagers' scrap). */
-    public record Wood(String species, boolean mixed) {
-        public static final String[] MIX = {"oak", "spruce", "dark_oak", "jungle", "acacia"};
-        String sp(long seed, int a, int b, int d) { return mixed ? MIX[(int) (h(seed, a, b, d) * MIX.length) % MIX.length] : species; }
-        public Cell planks(long s, int a, int b, int d) { return c(sp(s, a, b, d) + "_planks"); }
-        public Cell fence(long s, int a, int b, int d) { return c(sp(s, a, b, d) + "_fence"); }
-        public Cell log(long s, int a, int b, int d, String axis) { return c(sp(s, a, b, d) + "_log", "axis=" + axis); }
+    /**
+     * The timber of a repair or camp (Conner 2026-12-21). {@code species} is the main wood: posts, logs, rails and most planks; {@link #scrap} lays
+     * about one plank in four of a second wood that goes with it, so a hurried job looks patched but not random (jungle stays alone).
+     * {@code rubble} is the local stone where trees are scarce, else null: less planking, barricades of piled stone.
+     */
+    public record Wood(String species, String rubble) {
+        public Wood(String species) { this(species, null); }
+        /** "oak" or, where trees are scarce, "oak/sandstone" ({@link LocalWood}) */
+        public static Wood of(String spec) {
+            int i = spec.indexOf('/');
+            return i < 0 ? new Wood(spec) : new Wood(spec.substring(0, i), spec.substring(i + 1));
+        }
+        public boolean scarce() { return rubble != null; }
+        public String second() { return switch (species) { case "oak", "dark_oak" -> "spruce"; case "spruce", "acacia" -> "oak"; default -> species; }; }
+        public Cell planks(long s, int a, int b, int d) { return c(species + "_planks"); }
+        public Cell scrap(long s, int a, int b, int d) { return c((h(s, a, b, 90 + d) < 0.25 ? second() : species) + "_planks"); }
+        public Cell fence(long s, int a, int b, int d) { return c(species + "_fence"); }
+        public Cell log(long s, int a, int b, int d, String axis) { return c(species + "_log", "axis=" + axis); }
+        /** a barricade post: a log, or a piled stone where trees are scarce */
+        Cell stake(long s) { return scarce() ? c(rubble) : log(s, 0, 0, 0, "y"); }
     }
 
     // ---------------------------------------------------------------- the bridge
@@ -211,7 +224,8 @@ public final class BridgeGen {
             boolean beside = Math.abs(u) >= BODY && (s == gp[0] - 1 || s == gp[1] + 1 || h(seed, s, u, 93) < 0.3);
             for (int y = bed + 1; y <= bed + hgt; y++) {
                 if (y > (beside ? 1 : -1)) break;
-                g.set(u, s, y, c(h(seed, s, u, y) < 0.5 ? "mossy_cobblestone" : "cobblestone", y == bed + 1 ? "" : ""));
+                Cell stone = c(h(seed, s, u, y) < 0.5 ? "mossy_cobblestone" : "cobblestone");
+                g.set(u, s, y, y == bed + 1 ? fill(stone) : stone);   // the bed is measured mid-bridge and may lie lower out here (MM-361)
             }
         }
         // 3. parapet gaps and chipped deck edges (clumped runs, not single blocks)
@@ -269,6 +283,7 @@ public final class BridgeGen {
             if (n != null) next.put(en.getKey(), n);
         }
         g.m.putAll(next);
+        dropHanging(g, p.top);
         // 7. moss carpet on the old deck
         for (int s = 0; s < L; s++) for (int u = -BODY; u <= BODY; u++) {
             Cell d = g.get(u, s, hh[s]);
@@ -277,6 +292,27 @@ public final class BridgeGen {
         }
         // ---- the later era
         if (ill) illagerRepair(g, p, gaps, patch, wa, wb, hh); else retrofit(g, p, gaps, patch, wa, wb, hh);
+    }
+
+    /** Stones the collapse left with nothing holding them (no face-to-face path to the bed or bank) fall away. */
+    private static void dropHanging(Grid g, int[] top) {
+        java.util.Set<Long> held = new java.util.HashSet<>();
+        java.util.ArrayDeque<int[]> todo = new java.util.ArrayDeque<>();
+        List<int[]> all = new ArrayList<>();
+        g.each((x, z, y, c) -> {
+            if (c.air()) return;
+            int[] q = {x, z, y};
+            all.add(q);
+            if (z >= 0 && z < top.length && y <= top[z] + 1 && held.add(Grid.key(x, z, y))) todo.add(q);
+        });
+        while (!todo.isEmpty()) {
+            int[] q = todo.poll();
+            for (int[] d : new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+                int x = q[0] + d[0], z = q[1] + d[1], y = q[2] + d[2];
+                if (g.solid(x, z, y) && held.add(Grid.key(x, z, y))) todo.add(new int[]{x, z, y});
+            }
+        }
+        for (int[] q : all) if (!held.contains(Grid.key(q[0], q[1], q[2]))) g.remove(q[0], q[1], q[2]);
     }
 
     /** Smooth 0..1 noise over runs of about {@code run} rows, so breaks come in stretches. */
@@ -336,7 +372,7 @@ public final class BridgeGen {
         }
     }
 
-    /** The hurried hand: narrow mismatched planks across the gap, scrap fence, scaffolding stacks, ladders, scorched craters. */
+    /** The hurried hand: narrow scrap planks across the gap, scrap fence, ladders, scorched craters. */
     private static void illagerRepair(Grid g, Bridge p, List<int[]> gaps, List<int[]> patch, int wa, int wb, int[] hh) {
         final long seed = p.seed;
         final int D = p.D, L = p.L();
@@ -351,19 +387,14 @@ public final class BridgeGen {
         for (int[] gp : gaps) {
             int c0 = gp[0], c1 = gp[1];
             for (int s = c0; s <= c1; s++) {
-                for (int u = -1; u <= 1; u++) g.set(u, s, D, w.planks(seed, u, s, 1));
-                for (int u : new int[]{-2, 2}) if (h(seed, u, s, 2) < 0.65) g.set(u, s, D, w.planks(seed, u, s, 3));
+                for (int u = -1; u <= 1; u++) g.set(u, s, D, w.scrap(seed, u, s, 1));
+                for (int u : new int[]{-2, 2}) if (!w.scarce() && h(seed, u, s, 2) < 0.65) g.set(u, s, D, w.scrap(seed, u, s, 3));
                 for (int u : new int[]{-1, 1}) if (s == c0 || s == c1 || (s - c0) % 3 == 0) g.set(u, s, D - 1, w.log(seed, u, s, 4, "s"));
                 if ((s - c0) % 2 == 0) for (int u : new int[]{-1, 1}) g.set(u, s, D - 1, w.log(seed, u, s, 5, "u"));
-                if (h(seed, s, 0, 6) < 0.5) g.set(-2, s, D + 1, w.fence(seed, s, 0, 7));         // handrail on one side more than the other, with holes
-                if (h(seed, s, 1, 6) < 0.75) g.set(2, s, D + 1, w.fence(seed, s, 1, 7));
+                if (h(seed, s, 0, 6) < 0.5 && g.solid(-2, s, D)) g.set(-2, s, D + 1, w.fence(seed, s, 0, 7));   // handrail on one side more than the other, with holes; only where a plank carries it
+                if (h(seed, s, 1, 6) < 0.75 && g.solid(2, s, D)) g.set(2, s, D + 1, w.fence(seed, s, 1, 7));
                 for (int y = D + 1; y <= D + 2; y++) for (int u = -1; u <= 1; u++) g.clear(u, s, y);
                 for (int sg : new int[]{-1, 1}) { g.clear(sg * 3, s, D + 1); }
-            }
-            // scaffolding stacks on both ends of the gap, on the rim of the stone
-            for (int s : new int[]{c0 - 1, c1 + 1}) for (int sgn : new int[]{-1, 1}) {
-                if (s < 0 || s >= L || g.get(sgn * 3, s, D) == null) continue;
-                if (h(seed, s, sgn, 8) < 0.7) for (int y = D + 1; y <= D + 3; y++) g.set(sgn * 3, s, y, c("scaffolding", "bottom=false;distance=0"));
             }
         }
         // scrap fence on the surviving parapet gaps, one in three, and a stray log across a pothole edge
@@ -372,13 +403,21 @@ public final class BridgeGen {
             if (g.get(u, s, hh[s] + 1) == null && g.get(u, s, hh[s]) != null && !g.get(u, s, hh[s]).air() && h(seed, s, sgn, 62) < 0.35)
                 g.set(u, s, hh[s] + 1, w.fence(seed, s, sgn, 9));
         }
-        // ladders last, so nothing refills their exit: down from the deck edge on the nearer pier of the gap to a landing at the water
+        // ladders last, so nothing refills their exit: down from the deck edge to the water, only where the stone behind is whole all the way
         for (int[] gp : gaps) {
             int c0 = gp[0], c1 = gp[1];
-            int ls = c0 - 2 >= wa ? c0 - 2 : c1 + 2, lu = h(seed, 9, 9, 9) < 0.5 ? 4 : -4, face = lu > 0 ? 1 : -1;
-            if (ls < 0 || ls >= L || g.get(face * 3, ls, D - 1) == null || g.get(face * 3, ls, D) == null) continue;
-            for (int y = 0; y <= D + 1; y++) g.set(lu, ls, y, c("ladder", "facing=" + (face > 0 ? "u+" : "u-")));
+            int first = h(seed, 9, 9, 9) < 0.5 ? 1 : -1, ls = -1, face = 0;
+            for (int s : new int[]{c0 - 2, c1 + 2, c0 - 1, c1 + 1}) for (int f : new int[]{first, -first}) {
+                if (face != 0 || s < wa || s > wb) continue;
+                boolean whole = true;
+                for (int y = 0; y <= D; y++) if (!g.solid(f * 3, s, y)) whole = false;
+                if (whole) { ls = s; face = f; }
+            }
+            if (face == 0) continue;
+            int lu = face * 4;
+            for (int y = 0; y <= D; y++) g.set(lu, ls, y, c("ladder", "facing=" + (face > 0 ? "u+" : "u-")));
             g.remove(face * 3, ls, D + 1);
+            g.clear(lu, ls, D + 1);
             for (int y = D + 2; y <= D + 3; y++) { g.clear(face * 3, ls, y); g.clear(lu, ls, y); }
             g.clear(face * 3, ls + 1, D + 1); g.clear(face * 3, ls - 1, D + 1);
         }
@@ -389,9 +428,8 @@ public final class BridgeGen {
     public static String wool(long seed, int i) { return WOOL[(int) (h(seed, i, 3, 3) * WOOL.length) % WOOL.length]; }
 
     /** A-frame tent, w 5 across (x -2..2) and d rows deep (z 0..d-1); the open end faces -z. */
-    public static Grid tent(long seed, int d, int variant) {
+    public static Grid tent(long seed, int d, int variant, Wood w) {
         Grid g = new Grid();
-        Wood w = new Wood(variant % 2 == 0 ? "spruce" : "dark_oak", false);
         String col = wool(seed, 1), col2 = wool(seed, 2);
         for (int z = 0; z < d; z++) {
             boolean back = z == d - 1, front = z == 0, post = front || back || z == d / 2;
@@ -418,11 +456,10 @@ public final class BridgeGen {
     }
 
     /** Watchtower: corner logs, a central ladder pole, fenced platform at y 8 with a roof; ladder on the -z face. Legs at (+-1,+-1). */
-    public static Grid tower(long seed, int height) {
+    public static Grid tower(long seed, int height, Wood w) {
         Grid g = new Grid();
-        Wood w = new Wood("spruce", false), dk = new Wood("dark_oak", false);
         int H = Math.min(5, Math.max(5, height));   // stilt limit 8 (docs/research/2026-12-09-realistic-spans.md): pole = H + platform + post, +1 for a slope under the fill
-        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= H + 6; y++) g.clear(x, z, y);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= H + 7; y++) g.clear(x, z, y);
         for (int x : new int[]{-1, 1}) for (int z : new int[]{-1, 1}) for (int y = 0; y <= H - 1; y++) g.set(x, z, y, y == 0 ? fill(w.log(seed, 0, 0, 0, "y")) : w.log(seed, 0, 0, 0, "y"));
         for (int y = 0; y <= H - 1; y++) g.set(0, 0, y, y == 0 ? fill(w.planks(seed, 0, 0, 0)) : w.planks(seed, 0, 0, 0));
         for (int y = 0; y <= H + 1; y++) g.set(0, -1, y, c("ladder", "facing=s-"));
@@ -432,32 +469,32 @@ public final class BridgeGen {
             for (int sg : new int[]{-1, 1}) { g.set(0, sg, by, sg > 0 || by != 2 ? w.fence(seed, 0, 0, 0) : w.fence(seed, 0, 0, 0)); g.set(sg, 0, by, w.fence(seed, 0, 0, 0)); }
             g.set(0, -1, by, c("ladder", "facing=s-"));
         }
-        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) if (!(x == 0 && z == -1)) g.set(x, z, H, h(seed, x, z, 1) < 0.5 ? dk.planks(seed, 0, 0, 0) : w.planks(seed, 0, 0, 0));
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) if (!(x == 0 && z == -1)) g.set(x, z, H, w.scrap(seed, x, z, 1));
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
             boolean rim = Math.abs(x) == 2 || Math.abs(z) == 2;
             if (rim && !(x == 0 && z == -2) ) g.set(x, z, H + 1, w.fence(seed, 0, 0, 0));
         }
         for (int x : new int[]{-2, 2}) for (int z : new int[]{-2, 2}) for (int y = H + 2; y <= H + 3; y++) g.set(x, z, y, w.fence(seed, 0, 0, 0));
-        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) if (Math.abs(x) + Math.abs(z) < 6) g.set(x, z, H + 4, c(Math.abs(x) == 3 || Math.abs(z) == 3 ? "dark_oak_slab" : "dark_oak_slab", "type=bottom"));
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) if (Math.abs(x) + Math.abs(z) < 6) g.set(x, z, H + 4, c(w.species() + "_slab", "type=bottom"));
         g.set(0, 2, H + 1, c("lantern", "hanging=false"));
-        g.set(2, 2, H + 4, w.fence(seed, 0, 0, 0)); g.set(2, 2, H + 5, c("$ominous_banner", "rotation=4"));
+        g.set(2, 2, H + 4, w.planks(seed, 0, 0, 0));   // the mast's foot: a full block in the slab roof, so the post stands in no hole
+        g.set(2, 2, H + 5, w.fence(seed, 0, 0, 0));
+        g.set(2, 2, H + 6, c("$windflag", "rotation=4"));   // the raiders' face on every tower (Conner 2026-12-21), no static banner (MM-D593)
         return g;
     }
 
     /** Barricade across the road end with a 3-wide chicane gap at x 1..3: stakes (logs topped with fence), a cheval-de-frise behind. */
-    public static Grid barricade(long seed) {
+    public static Grid barricade(long seed, Wood w) {
         Grid g = new Grid();
-        Wood w = new Wood("spruce", false), sc = new Wood("oak", true);
         for (int x = -4; x <= 4; x++) for (int z = -1; z <= 3; z++) for (int y = 0; y <= 4; y++) g.clear(x, z, y);
         for (int x = -4; x <= 0; x++) {
             int top = 2 + (int) (h(seed, x, 0, 1) * 2);
-            for (int y = 0; y < top; y++) g.set(x, 0, y, y == 0 ? fill(w.log(seed, 0, 0, 0, "y")) : w.log(seed, 0, 0, 0, "y"));
+            for (int y = 0; y < top; y++) g.set(x, 0, y, y == 0 ? fill(w.stake(seed)) : w.stake(seed));
             g.set(x, 0, top, w.fence(seed, 0, 0, 0));
             if (x % 2 == 0) g.set(x, 0, top + 1, w.fence(seed, 0, 0, 0));
-            if (x == -2) g.set(x, 0, top + 2, c("$ominous_banner", "rotation=0"));
         }
-        for (int x = -4; x <= -1; x++) g.set(x, 1, 1, sc.log(seed, x, 1, 2, "u"));
-        for (int x = -4; x <= -1; x += 2) { g.set(x, 1, 2, w.fence(seed, 0, 0, 0)); g.set(x, 2, 2, w.fence(seed, 0, 0, 0)); g.set(x, 2, 1, sc.planks(seed, x, 2, 3)); }
+        for (int x = -4; x <= -1; x++) g.set(x, 1, 1, w.scarce() ? c(w.rubble()) : w.log(seed, x, 1, 2, "u"));
+        for (int x = -4; x <= -1; x += 2) { g.set(x, 1, 2, w.fence(seed, 0, 0, 0)); g.set(x, 2, 2, w.fence(seed, 0, 0, 0)); g.set(x, 2, 1, w.scrap(seed, x, 2, 3)); }
         g.set(-4, 2, 0, fill(c("hay_block", "axis=y")));
         g.set(0, 2, 0, fill(c("barrel", "facing=up")));
         for (int x = 1; x <= 3; x++) for (int z = 0; z <= 0; z++) { g.set(x, z, -1, fill(c("gravel"))); }
@@ -465,16 +502,15 @@ public final class BridgeGen {
     }
 
     /** Camp fire with log seats, barrels and a hay bale; 5 x 5, centre (0,0). */
-    public static Grid fire(long seed) {
+    public static Grid fire(long seed, Wood w) {
         Grid g = new Grid();
-        Wood w = new Wood("spruce", false);
         for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y = 0; y <= 4; y++) g.clear(x, z, y);
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) g.set(x, z, -1, fill(h(seed, x, z, 1) < 0.5 ? c("coarse_dirt") : c("gravel")));
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (Math.abs(x) + Math.abs(z) == 2 || Math.abs(x) + Math.abs(z) == 1) g.set(x, z, -1, c(h(seed, x, z, 2) < 0.5 ? "cobblestone" : "mossy_cobblestone"));
         g.set(0, 0, -1, fill(c("cobblestone")));
         g.set(0, 0, 0, c("campfire", "lit=true;facing=s+"));
-        g.set(-2, 0, 0, c("spruce_stairs", "facing=u+;half=bottom")); g.set(2, 0, 0, c("spruce_stairs", "facing=u-;half=bottom"));
-        g.set(0, -2, 0, c("spruce_stairs", "facing=s+;half=bottom")); g.set(0, 2, 0, c("spruce_log", "axis=u"));
+        g.set(-2, 0, 0, c(w.species() + "_stairs", "facing=u+;half=bottom")); g.set(2, 0, 0, c(w.species() + "_stairs", "facing=u-;half=bottom"));
+        g.set(0, -2, 0, c(w.species() + "_stairs", "facing=s+;half=bottom")); g.set(0, 2, 0, c(w.species() + "_log", "axis=u"));
         g.set(2, 2, 0, fill(c("barrel", "facing=up"))); g.set(-2, 2, 0, fill(c("barrel", "facing=up"))); g.set(-2, 1, 0, c("hay_block", "axis=y"));
         g.set(1, -1, 1, c("$spawn:pillager")); g.set(-1, -1, 1, c("$spawn:pillager")); g.set(0, 1, 1, c("$spawn:vindicator"));
         g.set(-1, 1, 1, c("$spawn:pillager")); g.set(1, 1, 1, c("$spawn:vindicator")); g.set(0, -2, 1, c("$spawn:captain"));
@@ -482,9 +518,8 @@ public final class BridgeGen {
     }
 
     /** Iron-bar cage 3x3x3 on planks, a captive villager inside and a second door-less cell; with the loot cart next to it. */
-    public static Grid cage(long seed) {
+    public static Grid cage(long seed, Wood w) {
         Grid g = new Grid();
-        Wood w = new Wood("dark_oak", false);
         for (int x = -2; x <= 5; x++) for (int z = -2; z <= 3; z++) for (int y = 0; y <= 5; y++) g.clear(x, z, y);
         for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) {
             g.set(x, z, 0, fill(w.planks(seed, 0, 0, 0)));
@@ -492,18 +527,18 @@ public final class BridgeGen {
                 boolean wall = x == 0 || x == 2 || z == 0 || z == 2;
                 if (wall && !(x == 1 && z == 0 && y <= 2)) g.set(x, z, y, c("iron_bars"));
             }
-            g.set(x, z, 4, c("dark_oak_slab", "type=bottom"));
+            g.set(x, z, 4, c(w.species() + "_slab", "type=bottom"));
         }
         for (int[] e : new int[][]{{0, 0}, {2, 0}, {0, 2}, {2, 2}}) for (int y = 1; y <= 3; y++) g.set(e[0], e[1], y, w.log(seed, 0, 0, 0, "y"));
-        g.set(1, 0, 1, c("dark_oak_door", "facing=s-;half=lower;hinge=left;open=false")); g.set(1, 0, 2, c("dark_oak_door", "facing=s-;half=upper;hinge=left;open=false"));
-        g.set(1, -1, 0, fill(c("dark_oak_slab", "type=bottom")));
+        g.set(1, 0, 1, c(w.species() + "_door", "facing=s-;half=lower;hinge=left;open=false")); g.set(1, 0, 2, c(w.species() + "_door", "facing=s-;half=upper;hinge=left;open=false"));
+        g.set(1, -1, 0, fill(c(w.species() + "_slab", "type=bottom")));
         g.clear(1, -1, 1); g.clear(1, -1, 2);
         // loot cart: bed on two wheels, chest and barrel, tongue
-        for (int x = 3; x <= 5; x++) for (int z = 0; z <= 1; z++) { g.set(x, z, 1, c("spruce_planks")); g.clear(x, z, 2); }
-        g.set(4, -1, 0, c("spruce_trapdoor", "facing=s+;half=bottom;open=true")); g.set(4, 2, 0, c("spruce_trapdoor", "facing=s-;half=bottom;open=true"));
+        for (int x = 3; x <= 5; x++) for (int z = 0; z <= 1; z++) { g.set(x, z, 1, c(w.species() + "_planks")); g.clear(x, z, 2); }
+        g.set(4, -1, 0, c(w.species() + "_trapdoor", "facing=s+;half=bottom;open=true")); g.set(4, 2, 0, c(w.species() + "_trapdoor", "facing=s-;half=bottom;open=true"));
         g.set(4, 0, 2, c("chest", "facing=s-;loot=tradewind_canal_villages:chests/illager_bridge")); g.set(5, 1, 2, c("barrel", "facing=up")); g.set(3, 1, 2, c("hay_block", "axis=y"));
-        g.set(3, -1, 1, c("spruce_fence")); g.set(3, -2, 1, c("spruce_fence"));
-        g.set(4, 0, 0, c("spruce_log", "axis=s")); g.set(4, 1, 0, c("spruce_log", "axis=s"));
+        g.set(3, -1, 1, c(w.species() + "_fence")); g.set(3, -2, 1, c(w.species() + "_fence"));
+        g.set(4, 0, 0, c(w.species() + "_log", "axis=s")); g.set(4, 1, 0, c(w.species() + "_log", "axis=s"));
         return g;
     }
 
@@ -534,7 +569,7 @@ public final class BridgeGen {
     }
 
     /** Razed village well / square with a charred post and an ominous banner planted by the occupying illagers. */
-    public static Grid razedWell(long seed) {
+    public static Grid razedWell(long seed, Wood w) {
         Grid g = new Grid();
         for (int x = -1; x <= 5; x++) for (int z = -1; z <= 5; z++) for (int y = 0; y <= 5; y++) g.clear(x, z, y);
         for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) {
@@ -552,8 +587,7 @@ public final class BridgeGen {
         }
         g.set(1, 1, 1, c("$burnt_log", "axis=y"));
         g.set(1, 1, 2, c("$burnt_log", "axis=y"));
-        g.set(1, 1, 3, c("spruce_fence"));
-        g.set(1, 1, 4, c("$ominous_banner", "rotation=2"));
+        g.set(1, 1, 3, c(w.species() + "_fence"));
         g.set(3, 3, 1, c("mossy_cobblestone"));
         return g;
     }
@@ -567,11 +601,11 @@ public final class BridgeGen {
     /**
      * Restores an illager-held bridge crossing to the plain timber retrofit once the outpost is cleared (Q114 A):
      * rebuilds the blown span and craters as a uniform biome-wood retrofit bridge, and marks every illager-added
-     * block (scaffolding, ladders, stray scrap fences) absent from the retrofit as {@link #AIR} so callers remove it.
+     * block (ladders, stray scrap fences) absent from the retrofit as {@link #AIR} so callers remove it.
      */
     public static Grid restoredBridge(int[] top, int D, long seed, String wood, double ruin) {
-        Grid ill = bridge(new Bridge(top, D, seed, ILLAGER, new Wood(wood, true), ruin));
-        Wood plain = new Wood(wood, false);
+        Grid ill = bridge(new Bridge(top, D, seed, ILLAGER, Wood.of(wood), ruin));
+        Wood plain = Wood.of(wood);
         Grid ret = bridge(new Bridge(top, D, seed, RETROFIT, plain, ruin));
         int L = top.length;
         int[] wr = waterRange(top);

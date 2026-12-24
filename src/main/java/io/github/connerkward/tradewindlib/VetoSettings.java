@@ -57,6 +57,24 @@ public interface VetoSettings {
     /** W1: most share of the sampled surface-piece columns (+4 margin) that may be planned water. */
     default double surfaceWaterMaxShare() { return 0.10; }
 
+    /** Terrain fit (MM-D633): a rigid surface structure that would stand on a pedestal or overhang a drop is moved or vetoed. Off = never checked. */
+    default boolean terrainFitEnabled() { return true; }
+    /** Terrain fit: blocks of air under a column's lowest surface piece that still count as seated. */
+    default int terrainFitTolerance() { return 4; }
+    /** Terrain fit: most share of the covered columns that may hang above that tolerance. */
+    default double terrainFitMaxHang() { return 0.15; }
+    /** Terrain fit: deepest the structure may be sunk into the slope, in blocks. */
+    default int terrainFitMaxSink() { return 8; }
+    /** Terrain fit: farthest a start may be slid sideways to find ground (blocks; jigsaw structures only, others are vetoed instead). */
+    default int terrainFitMaxShift() { return 48; }
+    /**
+     * Terrain fit: regex (find) of ids that stand where they stand by design (sea islands, volcanoes, boss arenas, our own sited towns, bridges, ships) and are
+     * never tested. Jigsaw structures that do not project their start to a heightmap (a fixed y, like an arena) are never tested either.
+     */
+    default Pattern terrainFitExemptPattern() { return TERRAIN_FIT_EXEMPT_DEFAULT; }
+    String TERRAIN_FIT_EXEMPT_IDS = "^(spawn:|bosses_of_mass_destruction:|volcanoes:|aquamirae:|netherman:|seadwellers:|treasures_of_the_dead:sea_fortress|joshie:|tradewind_[a-z_]+:|paraglider:|betteroceanmonuments:|block_factorys_bosses:kraken_ship)";
+    Pattern TERRAIN_FIT_EXEMPT_DEFAULT = Pattern.compile(TERRAIN_FIT_EXEMPT_IDS);
+
     /**
      * Default of {@link #surfaceWaterPattern}. Survey of gen7 + gen8 (2026-12-17, surface pieces with water on half their 2-8 block ring): the labyrinth at
      * 278,-697 (ring 99% water), immersive_pillagers:remains 2 of 58, lowlands_clothing:abandonnedlogcabin 1 of 1, plus the illager huts/towers/forts and

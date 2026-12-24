@@ -110,7 +110,7 @@ public final class StartVeto {
             java.util.function.Supplier<BlockPos> centre = () -> bb.get().getCenter();
             String[] by = {"-"};
             String[] ruleId = {null};
-            boolean facing = matches(cfg.keepFacingPattern(), id);   // MM-D556 Q273 A: may face kept water, pieces stay out of kept chunks
+            boolean facing = matches(cfg.keepFacingPattern(), id) || TradewindLib.keepFacing(id);   // MM-D556 Q273 A: may face kept water, pieces stay out of kept chunks
             String why = decide(
                     () -> kb >= 0 && KeepGround.current() != null && overworld(biomes) && (facing
                             ? KeepBuffer.facingVeto(KeepGround.current(), bb.get().minX(), bb.get().minZ(), bb.get().maxX(), bb.get().maxZ())
@@ -249,6 +249,12 @@ public final class StartVeto {
             RandomState rs, long seed, ChunkPos cp, Structure self, net.minecraft.world.level.levelgen.structure.StructureStart start, LevelHeightAccessor lha) {
         if (start == null || !start.isValid() || VETTED.contains(start)) return start;
         try {
+            String fitWhy = terrainFit(access, gen, rs, self, start, lha);
+            if (fitWhy != null) {
+                var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
+                TradewindLib.LOGGER.info("start veto: {} at {} {}", key, start.getBoundingBox().getCenter(), fitWhy);
+                return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
+            }
             String why = check(access, gen, biomes, rs, seed, cp, self, start::getBoundingBox,
                     () -> start.getPieces().stream().map(net.minecraft.world.level.levelgen.structure.StructurePiece::getBoundingBox).toList(), lha);
             if (why != null) {
@@ -261,6 +267,63 @@ public final class StartVeto {
             TradewindLib.LOGGER.warn("start veto skipped: {}", e.toString());
         }
         return start;
+    }
+
+    // ---- MM-D633: terrain fit: no surface structure on a pedestal or over a drop ----
+
+    private static volatile java.lang.reflect.Field projectField;
+
+    /**
+     * False only for a vanilla-style jigsaw structure with a fixed y (no project_start_to_heightmap: an arena), which is placed by design. Any other
+     * structure (a custom jigsaw type such as YUNG's, or a non-jigsaw one) is ground-seeking.
+     */
+    static boolean projectsToHeightmap(Structure s) {
+        try {
+            if (RivalExistence.Litho.wraps(s)) s = RivalExistence.Litho.delegate(s);
+            if (!(s instanceof net.minecraft.world.level.levelgen.structure.structures.JigsawStructure)) return true;
+            java.lang.reflect.Field f = projectField;
+            if (f == null) { f = net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.class.getDeclaredField("projectStartToHeightmap"); f.setAccessible(true); projectField = f; }
+            return ((java.util.Optional<?>) f.get(s)).isPresent();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
+     * Terrain fit (MM-D633). A surface structure is seated from one height, so on a slope its downhill part hangs in the air over a pedestal or a drop. Reads the
+     * generator's heights under every piece; when more than {@code terrainFitMaxHang} of the covered columns hang, a jigsaw start is MOVED (sunk into the slope,
+     * then slid sideways, the cheapest fit) and any other start, or one nothing within the limits fits, is vetoed. Returns the veto reason or null.
+     */
+    static String terrainFit(RegistryAccess access, ChunkGenerator gen, RandomState rs, Structure self,
+                             net.minecraft.world.level.levelgen.structure.StructureStart start, LevelHeightAccessor lha) {
+        VetoSettings cfg = TradewindLib.settings();
+        if (cfg == null || !cfg.terrainFitEnabled() || self.step() != GenerationStep.Decoration.SURFACE_STRUCTURES) return null;
+        var key = access.registryOrThrow(Registries.STRUCTURE).getKey(self);
+        if (key == null) return null;
+        String id = key.toString();
+        if (matches(cfg.floatAllowPattern(), id) || matches(cfg.terrainFitExemptPattern(), id)) return null;
+        if (matches(cfg.siteCheckPattern(), id) || matches(cfg.siteFlatPattern(), id)) return null;   // villages: their own footprint rules (G1, G6)
+        if (!projectsToHeightmap(self)) return null;
+        var pieces = start.getPieces();
+        boolean jigsaw = !pieces.isEmpty();   // movable: every piece is a jigsaw-pool piece (position + box move together)
+        for (var pc : pieces) if (!(pc instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece)) { jigsaw = false; break; }
+        List<int[]> boxes = new java.util.ArrayList<>();
+        for (var pc : pieces) { BoundingBox b = pc.getBoundingBox(); boxes.add(new int[]{b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()}); }
+        if (boxes.isEmpty()) return null;
+        var p = new io.github.connerkward.tradewindlib.siting.TerrainFit.Params(cfg.terrainFitTolerance(), cfg.terrainFitMaxHang(), cfg.terrainFitMaxSink(),
+                jigsaw ? cfg.terrainFitMaxShift() : 0, 8);
+        var plan = io.github.connerkward.tradewindlib.siting.TerrainFit.plan(boxes,
+                (x, z) -> gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs) - 1, p);
+        if (plan == null) {
+            double hg = io.github.connerkward.tradewindlib.siting.TerrainFit.hang(boxes, (x, z) -> gen.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, lha, rs) - 1, 0, 0, 0, p);
+            return "hangs over lower ground on " + Math.round(hg * 100) + "% of its columns (more than " + cfg.terrainFitTolerance() + " blocks of air; max "
+                    + Math.round(cfg.terrainFitMaxHang() * 100) + "%) and no sink of " + cfg.terrainFitMaxSink() + " or slide of " + p.maxShift() + " fits [rule=terrain fit; blocker=terrain]";
+        }
+        if (!plan.moves()) return null;
+        if (!jigsaw) return "hangs over lower ground and cannot be moved (its pieces are not jigsaw-pool pieces) [rule=terrain fit; blocker=terrain]";
+        for (var pc : pieces) pc.move(plan.dx(), plan.dy(), plan.dz());
+        TradewindLib.LOGGER.info("terrain fit: {} moved by {},{},{} to hang {}% (was over a drop)", id, plan.dx(), plan.dy(), plan.dz(), Math.round(plan.hang() * 100));
+        return null;
     }
 
     // ---- MM-D525: "the city wins": a structure whose footprint touches a Lost Cities city chunk does not generate ----

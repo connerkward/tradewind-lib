@@ -53,4 +53,18 @@ class KeepBufferTest {
         assertTrue(KeepBuffer.PORT_TOWNS.matcher("tradewind_harbor_villages:port_town").find());
         assertFalse(KeepBuffer.PORT_TOWNS.matcher("tradewind_canal_villages:canal_town").find());
     }
+
+    /** 0.7.18: a mod (ports) turns the facing rule on for port towns through TradewindLib.setKeepFacing; off by default and while its switch is off. */
+    @Test void keepFacingHookFollowsItsSwitch() {
+        String id = "tradewind_harbor_villages:port_town";
+        assertFalse(TradewindLib.keepFacing(id), "nothing registered: the plain buffer");
+        boolean[] on = {false};
+        TradewindLib.setKeepFacing(KeepBuffer.PORT_TOWNS, () -> on[0]);
+        try {
+            assertFalse(TradewindLib.keepFacing(id), "switch off");
+            on[0] = true;
+            assertTrue(TradewindLib.keepFacing(id), "switch on");
+            assertFalse(TradewindLib.keepFacing("tradewind_canal_villages:canal_town"), "other structures unaffected");
+        } finally { TradewindLib.setKeepFacing(null, () -> false); }
+    }
 }

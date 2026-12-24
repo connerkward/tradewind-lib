@@ -11,6 +11,7 @@ Install it once, and every Tradewind town mod can build on solid ground.
 ## What it makes possible
 - **Towns that sit properly.** New villages stay out of each other's way, are not built floating on water and are spaced apart from the big structures.
 - **Bridges and landings that match.** One shared set of spans, piers, gatehouses, quays and wagon gates, so a bridge in one mod looks at home beside a town from another.
+- **Walled villages.** Some villages stand behind a palisade or a stone wall, with a gate where each street and road comes in. One switch turns them off.
 - **Believable ruins.** Villages can be aged into razed, overgrown remains.
 - **One look per biome.** Mods pick matching wood, stone and roofing for the land they are in.
 - **One kind of money.** Prices come from a single place, the emerald by default, and a datapack can swap the whole economy.

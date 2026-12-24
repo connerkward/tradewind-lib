@@ -119,7 +119,7 @@ public final class RazedTowns {
         var reg = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
         java.util.Set<net.minecraft.world.level.levelgen.structure.Structure> villages = new java.util.HashSet<>();
         for (var holder : reg.getTagOrEmpty(StructureTags.VILLAGE)) villages.add(holder.value());
-        for (var e : reg.entrySet()) { if (ownerFlag(e.getKey().location().toString()) != null) villages.add(e.getValue()); }
+        for (var e : reg.entrySet()) { if (ownerFlag(e.getKey().location().toString()) != null && e.getValue().step() == net.minecraft.world.level.levelgen.GenerationStep.Decoration.SURFACE_STRUCTURES) villages.add(e.getValue()); }
         net.minecraft.world.level.levelgen.structure.StructureStart best = null;
         double bestD = Double.MAX_VALUE;
         int cx = pos.getX() >> 4, cz = pos.getZ() >> 4;

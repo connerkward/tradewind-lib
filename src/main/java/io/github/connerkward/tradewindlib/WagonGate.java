@@ -19,6 +19,9 @@ public final class WagonGate {
     /** Clear height (air blocks above the passage floor) of a main gate. */
     public static final int MAIN_H = (int) Math.ceil(RIDER_TOP) + 1;
 
+    /** Clear width of any entry a road or bridge uses (side gates, streets behind them, bridge ends): the wagon plus a margin (MM-112). Pedestrian-only gates may stay narrower. */
+    public static final int ENTRY_W = (int) Math.ceil(WAGON_W) + 1;
+
     public static int oddUp(int n) { return (n & 1) == 0 ? n + 1 : n; }
 
     /** True when a gate's clear opening is big enough for a wagon. */

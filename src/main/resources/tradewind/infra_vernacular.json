@@ -1,0 +1,1069 @@
+{
+ "id": "tradewind:infra_vernacular",
+ "version": 1,
+ "decided": "MM-D474 (2026-12-14); supersedes the palette-studio weighted palettes (MM-D473)",
+ "derivation": "tools/vernacular/derive_roles.py (role classification of village house NBTs) + make_table.py; see tools/vernacular/README.md",
+ "biomes": {
+  "plains": {
+   "source": "vanilla",
+   "village_structures": "plains, plains_fortified (vanilla village houses)",
+   "houses_classified": 28,
+   "roles": {
+    "foundation": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": "21/28",
+     "blocks_counted": 380,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_library_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_stable_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_1.nbt"
+     ]
+    },
+    "fill": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": "18/28",
+     "blocks_counted": 830,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_temple_4.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_butcher_shop_2.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_1.nbt"
+     ]
+    },
+    "frame": {
+     "block": "oak_log",
+     "stairs": "oak_stairs",
+     "slab": "oak_slab",
+     "fence": "oak_fence",
+     "votes": "24/28",
+     "blocks_counted": 373,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_big_house_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_library_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_butcher_shop_2.nbt"
+     ]
+    },
+    "roof": {
+     "block": "oak_planks",
+     "stairs": "oak_stairs",
+     "slab": "oak_slab",
+     "fence": "oak_fence",
+     "votes": "27/28",
+     "blocks_counted": 688,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_2.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_butcher_shop_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_1.nbt"
+     ]
+    },
+    "trim": {
+     "block": "oak_planks",
+     "stairs": "oak_stairs",
+     "slab": "oak_slab",
+     "fence": "oak_fence",
+     "votes": "25/28",
+     "blocks_counted": 1340,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_library_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_butcher_shop_2.nbt"
+     ]
+    },
+    "floor": {
+     "block": "oak_planks",
+     "stairs": "oak_stairs",
+     "slab": "oak_slab",
+     "fence": "oak_fence",
+     "votes": "15/28",
+     "blocks_counted": 211,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_fletcher_house_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_medium_house_2.nbt"
+     ]
+    },
+    "path": {
+     "block": "dirt_path",
+     "votes": null,
+     "blocks_counted": 721,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/streets/crossroad_02.nbt",
+      "van/data/minecraft/structure/village/plains/streets/crossroad_03.nbt",
+      "van/data/minecraft/structure/village/plains/streets/corner_02.nbt"
+     ]
+    },
+    "fence": {
+     "block": "oak_planks",
+     "stairs": "oak_stairs",
+     "slab": "oak_slab",
+     "fence": "oak_fence",
+     "votes": "13/28",
+     "blocks_counted": 136,
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_stable_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_library_2.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_shepherds_house_1.nbt"
+     ]
+    },
+    "door": {
+     "block": "oak_door",
+     "votes": "28/28",
+     "examples": [
+      "van/data/minecraft/structure/village/plains/houses/plains_library_2.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_butcher_shop_1.nbt",
+      "van/data/minecraft/structure/village/plains/houses/plains_library_1.nbt"
+     ]
+    }
+   },
+   "ctov_differs": {
+    "foundation": "stone_bricks",
+    "fill": "oak_planks",
+    "roof": "spruce_planks",
+    "floor": "stone_bricks"
+   }
+  },
+  "desert": {
+   "source": "vanilla",
+   "village_structures": "desert, desert_oasis (vanilla village houses)",
+   "houses_classified": 23,
+   "roles": {
+    "foundation": {
+     "block": "smooth_sandstone",
+     "stairs": "smooth_sandstone_stairs",
+     "slab": "smooth_sandstone_slab",
+     "wall": "sandstone_wall",
+     "votes": "17/23",
+     "blocks_counted": 83,
+     "examples": [
+      "van/data/minecraft/structure/village/desert/houses/desert_cartographer_house_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_tannery_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_butcher_shop_1.nbt"
+     ]
+    },
+    "fill": {
+     "block": "smooth_sandstone",
+     "stairs": "smooth_sandstone_stairs",
+     "slab": "smooth_sandstone_slab",
+     "wall": "sandstone_wall",
+     "votes": "22/23",
+     "blocks_counted": 1310,
+     "examples": [
+      "van/data/minecraft/structure/village/desert/houses/desert_small_house_6.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_medium_house_2.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_temple_1.nbt"
+     ]
+    },
+    "frame": null,
+    "roof": {
+     "block": "smooth_sandstone",
+     "stairs": "smooth_sandstone_stairs",
+     "slab": "smooth_sandstone_slab",
+     "wall": "sandstone_wall",
+     "votes": "15/23",
+     "blocks_counted": 520,
+     "examples": [
+      "van/data/minecraft/structure/village/desert/houses/desert_tool_smith_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_weaponsmith_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_mason_1.nbt"
+     ]
+    },
+    "trim": {
+     "block": "sandstone",
+     "stairs": "sandstone_stairs",
+     "slab": "sandstone_slab",
+     "wall": "sandstone_wall",
+     "votes": "9/23",
+     "blocks_counted": 137,
+     "examples": [
+      "van/data/minecraft/structure/village/desert/houses/desert_temple_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_shepherd_house_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_butcher_shop_1.nbt"
+     ]
+    },
+    "floor": {
+     "block": "smooth_sandstone",
+     "stairs": "smooth_sandstone_stairs",
+     "slab": "smooth_sandstone_slab",
+     "wall": "sandstone_wall",
+     "votes": "21/23",
+     "blocks_counted": 236,
+     "examples": [
+      "van/data/minecraft/structure/village/desert/houses/desert_temple_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_fletcher_house_1.nbt",
+      "van/data/minecraft/structure/village/desert/houses/desert_temple_2.nbt"
+     ]
+    },
+    "path": {
+     "block": "smooth_sandstone",
+     "stairs": "smooth_sandstone_stairs",
+     "slab": "smooth_sandstone_slab",
+     "wall": "sandstone_wall",
+     "votes": null,
+     "blocks_counted": 413,
+     "examples": [
+      "van/data/minecraft/structure/village/desert/streets/square_01.nbt",
+      "van/data/minecraft/structure/village/desert/streets/crossroad_01.nbt",
+      "van/data/minecraft/structure/village/desert/streets/crossroad_02.nbt"
+     ]
+    },
+    "fence": null,
+    "door": null
+   },
+   "ctov_differs": {
+    "foundation": "cut_sandstone",
+    "frame": "oak_log",
+    "roof": "cut_sandstone"
+   },
+   "notes": "vanilla desert houses do hang wood doors; the wall/gate/bridge use none (open gateway, masonry parapet)"
+  },
+  "savanna": {
+   "source": "vanilla",
+   "village_structures": "savanna, savanna_na (vanilla village houses)",
+   "houses_classified": 25,
+   "roles": {
+    "foundation": {
+     "block": "acacia_planks",
+     "stairs": "acacia_stairs",
+     "slab": "acacia_slab",
+     "fence": "acacia_fence",
+     "votes": "5/25",
+     "blocks_counted": 104,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_butchers_shop_2.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_fisher_cottage_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_cartographer_1.nbt"
+     ]
+    },
+    "fill": {
+     "block": "yellow_terracotta",
+     "votes": "5/25",
+     "blocks_counted": 169,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_fletcher_house_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_tannery_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_small_house_1.nbt"
+     ]
+    },
+    "frame": {
+     "block": "acacia_log",
+     "stairs": "acacia_stairs",
+     "slab": "acacia_slab",
+     "fence": "acacia_fence",
+     "votes": "14/25",
+     "blocks_counted": 412,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_butchers_shop_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_temple_1.nbt"
+     ]
+    },
+    "roof": {
+     "block": "acacia_planks",
+     "stairs": "acacia_stairs",
+     "slab": "acacia_slab",
+     "fence": "acacia_fence",
+     "votes": "25/25",
+     "blocks_counted": 803,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_weaponsmith_2.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_medium_house_2.nbt"
+     ]
+    },
+    "trim": {
+     "block": "acacia_planks",
+     "stairs": "acacia_stairs",
+     "slab": "acacia_slab",
+     "fence": "acacia_fence",
+     "votes": "25/25",
+     "blocks_counted": 592,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_fletcher_house_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_medium_house_2.nbt"
+     ]
+    },
+    "floor": {
+     "block": "acacia_planks",
+     "stairs": "acacia_stairs",
+     "slab": "acacia_slab",
+     "fence": "acacia_fence",
+     "votes": "14/25",
+     "blocks_counted": 138,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_mason_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_weaponsmith_2.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_fletcher_house_1.nbt"
+     ]
+    },
+    "path": {
+     "block": "dirt_path",
+     "votes": null,
+     "blocks_counted": 673,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/streets/crossroad_03.nbt",
+      "van/data/minecraft/structure/village/savanna/streets/straight_05.nbt",
+      "van/data/minecraft/structure/village/savanna/streets/straight_02.nbt"
+     ]
+    },
+    "fence": {
+     "block": "acacia_planks",
+     "stairs": "acacia_stairs",
+     "slab": "acacia_slab",
+     "fence": "acacia_fence",
+     "votes": "12/25",
+     "blocks_counted": 221,
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_butchers_shop_2.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_small_house_5.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_shepherd_1.nbt"
+     ]
+    },
+    "door": {
+     "block": "acacia_door",
+     "votes": "25/25",
+     "examples": [
+      "van/data/minecraft/structure/village/savanna/houses/savanna_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_tool_smith_1.nbt",
+      "van/data/minecraft/structure/village/savanna/houses/savanna_butchers_shop_1.nbt"
+     ]
+    }
+   },
+   "ctov_differs": {
+    "foundation": "stone_bricks",
+    "fill": "stripped_acacia_log",
+    "frame": "stripped_acacia_log",
+    "floor": "stone_bricks"
+   }
+  },
+  "taiga": {
+   "source": "vanilla",
+   "village_structures": "taiga, taiga_fortified (vanilla village houses)",
+   "houses_classified": 21,
+   "roles": {
+    "foundation": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": "11/21",
+     "blocks_counted": 209,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_medium_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_shepherds_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_butcher_shop_1.nbt"
+     ]
+    },
+    "fill": {
+     "block": "spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "14/21",
+     "blocks_counted": 785,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_medium_house_4.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_shepherds_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_small_house_1.nbt"
+     ]
+    },
+    "frame": {
+     "block": "spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "8/21",
+     "blocks_counted": 116,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_cartographer_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_fisher_cottage_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_small_house_1.nbt"
+     ]
+    },
+    "roof": {
+     "block": "spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "20/21",
+     "blocks_counted": 315,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_butcher_shop_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_medium_house_3.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_fletcher_house_1.nbt"
+     ]
+    },
+    "trim": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": "1/21",
+     "blocks_counted": 14,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_medium_house_4.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_temple_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_cartographer_house_1.nbt"
+     ]
+    },
+    "floor": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "9/21",
+     "blocks_counted": 84,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_shepherds_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_medium_house_4.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_masons_house_1.nbt"
+     ]
+    },
+    "path": {
+     "block": "dirt_path",
+     "votes": null,
+     "blocks_counted": 708,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/streets/crossroad_02.nbt",
+      "van/data/minecraft/structure/village/taiga/streets/crossroad_03.nbt",
+      "van/data/minecraft/structure/village/taiga/streets/corner_02.nbt"
+     ]
+    },
+    "fence": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "6/21",
+     "blocks_counted": 35,
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_shepherds_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_temple_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_butcher_shop_1.nbt"
+     ]
+    },
+    "door": {
+     "block": "spruce_door",
+     "votes": "21/21",
+     "examples": [
+      "van/data/minecraft/structure/village/taiga/houses/taiga_shepherds_house_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_butcher_shop_1.nbt",
+      "van/data/minecraft/structure/village/taiga/houses/taiga_medium_house_1.nbt"
+     ]
+    }
+   },
+   "ctov_differs": {
+    "foundation": "deepslate_bricks",
+    "fill": "spruce_planks",
+    "roof": "spruce_planks",
+    "floor": "deepslate_tiles"
+   },
+   "tiebreak": [
+    "floor: spruce_planks over cobblestone"
+   ]
+  },
+  "snowy": {
+   "source": "vanilla",
+   "village_structures": "snowy (vanilla village houses)",
+   "houses_classified": 19,
+   "roles": {
+    "foundation": {
+     "block": "stripped_spruce_wood",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "9/19",
+     "blocks_counted": 172,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_masons_house_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_library_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_butchers_shop_1.nbt"
+     ]
+    },
+    "fill": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "19/19",
+     "blocks_counted": 1214,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_library_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_temple_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_masons_house_2.nbt"
+     ]
+    },
+    "frame": {
+     "block": "stripped_spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "10/19",
+     "blocks_counted": 244,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_cartographer_house_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_tool_smith_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_shepherds_house_1.nbt"
+     ]
+    },
+    "roof": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "19/19",
+     "blocks_counted": 323,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_masons_house_2.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_tool_smith_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_shepherds_house_1.nbt"
+     ]
+    },
+    "trim": {
+     "block": "stripped_spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "3/19",
+     "blocks_counted": 107,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_fletcher_house_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_tannery_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_cartographer_house_1.nbt"
+     ]
+    },
+    "floor": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "14/19",
+     "blocks_counted": 131,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_library_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_shepherds_house_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_temple_1.nbt"
+     ]
+    },
+    "path": {
+     "block": "dirt_path",
+     "votes": null,
+     "blocks_counted": 747,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/streets/crossroad_03.nbt",
+      "van/data/minecraft/structure/village/snowy/streets/crossroad_02.nbt",
+      "van/data/minecraft/structure/village/snowy/streets/corner_02.nbt"
+     ]
+    },
+    "fence": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "7/19",
+     "blocks_counted": 35,
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_butchers_shop_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_fisher_cottage.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_shepherds_house_1.nbt"
+     ]
+    },
+    "door": {
+     "block": "spruce_door",
+     "votes": "18/19",
+     "examples": [
+      "van/data/minecraft/structure/village/snowy/houses/snowy_butchers_shop_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_masons_house_1.nbt",
+      "van/data/minecraft/structure/village/snowy/houses/snowy_medium_house_2.nbt"
+     ]
+    }
+   }
+  },
+  "jungle": {
+   "source": "ctov",
+   "village_structures": "jungle, jungle_tree (CTOV 3.6.4 village houses + job buildings)",
+   "houses_classified": 58,
+   "roles": {
+    "foundation": {
+     "block": "jungle_log",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "21/58",
+     "blocks_counted": 609,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle_tree/house/house_2.nbt",
+      "ctov/data/ctov/structure/village/jungle_tree/house/house_1.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/farm.nbt"
+     ]
+    },
+    "fill": {
+     "block": "jungle_planks",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "13/58",
+     "blocks_counted": 309,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/jobsite/windmill.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/big_1.nbt",
+      "ctov/data/ctov/structure/village/jungle_tree/house/house_3.nbt"
+     ]
+    },
+    "frame": {
+     "block": "stripped_jungle_log",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "24/58",
+     "blocks_counted": 1013,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle_tree/house/house_3.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/big_1.nbt"
+     ]
+    },
+    "roof": {
+     "block": "jungle_planks",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "38/58",
+     "blocks_counted": 1479,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/jobsite/cartography.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/big_1.nbt"
+     ]
+    },
+    "trim": {
+     "block": "jungle_planks",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "25/58",
+     "blocks_counted": 1675,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/house/big_1.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/med_2.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/med_3.nbt"
+     ]
+    },
+    "floor": {
+     "block": "jungle_planks",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "19/58",
+     "blocks_counted": 368,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/jobsite/artist_studio.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/enderologist.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/jewelry_shop.nbt"
+     ]
+    },
+    "path": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": null,
+     "blocks_counted": 610,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/roads/crossroad.nbt",
+      "ctov/data/ctov/structure/village/jungle/roads/t_1.nbt",
+      "ctov/data/ctov/structure/village/jungle/roads/t_2.nbt"
+     ]
+    },
+    "fence": {
+     "block": "jungle_planks",
+     "stairs": "jungle_stairs",
+     "slab": "jungle_slab",
+     "fence": "jungle_fence",
+     "votes": "49/58",
+     "blocks_counted": 1402,
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/big_1.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/barracks.nbt"
+     ]
+    },
+    "door": {
+     "block": "jungle_door",
+     "votes": "55/58",
+     "examples": [
+      "ctov/data/ctov/structure/village/jungle/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/jungle/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/jungle/house/big_1.nbt"
+     ]
+    }
+   },
+   "tiebreak": [
+    "fill: jungle_planks over stone_bricks",
+    "floor: jungle_planks over mossy_cobblestone"
+   ]
+  },
+  "swamp": {
+   "source": "ctov",
+   "village_structures": "swamp, swamp_fortified (CTOV 3.6.4 village houses + job buildings)",
+   "houses_classified": 60,
+   "roles": {
+    "foundation": {
+     "block": "stone_bricks",
+     "stairs": "stone_brick_stairs",
+     "slab": "stone_brick_slab",
+     "wall": "stone_brick_wall",
+     "votes": "40/60",
+     "blocks_counted": 929,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/smith.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/artist_studio.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/imengineer.nbt"
+     ]
+    },
+    "fill": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "44/60",
+     "blocks_counted": 2793,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/house/big_1.nbt",
+      "ctov/data/ctov/structure/village/swamp/house/big_2.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/library.nbt"
+     ]
+    },
+    "frame": {
+     "block": "spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "48/60",
+     "blocks_counted": 736,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/barracks.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/vault.nbt"
+     ]
+    },
+    "roof": {
+     "block": "mangrove_planks",
+     "stairs": "mangrove_stairs",
+     "slab": "mangrove_slab",
+     "fence": "mangrove_fence",
+     "votes": "28/60",
+     "blocks_counted": 2044,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/restaurant.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/swamp/house/big_1.nbt"
+     ]
+    },
+    "trim": {
+     "block": "dark_oak_planks",
+     "stairs": "dark_oak_stairs",
+     "slab": "dark_oak_slab",
+     "fence": "dark_oak_fence",
+     "votes": "38/60",
+     "blocks_counted": 1051,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/archery_range.nbt",
+      "ctov/data/ctov/structure/village/swamp/house/big_2.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/imengineer.nbt"
+     ]
+    },
+    "floor": {
+     "block": "stone_bricks",
+     "stairs": "stone_brick_stairs",
+     "slab": "stone_brick_slab",
+     "wall": "stone_brick_wall",
+     "votes": "29/60",
+     "blocks_counted": 485,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/imengineer.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/library.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/priest_tower.nbt"
+     ]
+    },
+    "path": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": null,
+     "blocks_counted": 586,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/roads/crossroad.nbt",
+      "ctov/data/ctov/structure/village/swamp/roads/t_1.nbt",
+      "ctov/data/ctov/structure/village/swamp/roads/t_2.nbt"
+     ]
+    },
+    "fence": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "46/60",
+     "blocks_counted": 1091,
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/barracks.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/archery_range.nbt"
+     ]
+    },
+    "door": {
+     "block": "spruce_door",
+     "votes": "29/60",
+     "examples": [
+      "ctov/data/ctov/structure/village/swamp/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/swamp/jobsite/sanctuary.nbt"
+     ]
+    }
+   }
+  },
+  "badlands": {
+   "source": "ctov",
+   "village_structures": "mesa, mesa_fortified (CTOV 3.6.4 village houses + job buildings)",
+   "houses_classified": 61,
+   "roles": {
+    "foundation": {
+     "block": "stone_bricks",
+     "stairs": "stone_brick_stairs",
+     "slab": "stone_brick_slab",
+     "wall": "stone_brick_wall",
+     "votes": "40/61",
+     "blocks_counted": 681,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/artist_studio.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/netherologist.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/water_mill.nbt"
+     ]
+    },
+    "fill": {
+     "block": "birch_planks",
+     "stairs": "birch_stairs",
+     "slab": "birch_slab",
+     "fence": "birch_fence",
+     "votes": "45/61",
+     "blocks_counted": 2496,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/factory.nbt"
+     ]
+    },
+    "frame": {
+     "block": "stripped_spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "49/61",
+     "blocks_counted": 995,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/barracks.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/archery_range.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/priest_tower.nbt"
+     ]
+    },
+    "roof": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "49/61",
+     "blocks_counted": 3125,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/netherologist.nbt"
+     ]
+    },
+    "trim": {
+     "block": "stone_bricks",
+     "stairs": "stone_brick_stairs",
+     "slab": "stone_brick_slab",
+     "wall": "stone_brick_wall",
+     "votes": "23/61",
+     "blocks_counted": 110,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/archery_range.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/tavern.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/occultist.nbt"
+     ]
+    },
+    "floor": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "43/61",
+     "blocks_counted": 806,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/factory.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/tavern.nbt"
+     ]
+    },
+    "path": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": null,
+     "blocks_counted": 97,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/roads/respawn_obelisk.nbt",
+      "ctov/data/ctov/structure/village/mesa/roads/straight.nbt",
+      "ctov/data/ctov/structure/village/mesa/roads/terminator.nbt"
+     ]
+    },
+    "fence": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "55/61",
+     "blocks_counted": 785,
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/jobsite/botanist.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/farm.nbt",
+      "ctov/data/ctov/structure/village/mesa/jobsite/fd_farm.nbt"
+     ]
+    },
+    "door": {
+     "block": "birch_door",
+     "votes": "47/61",
+     "examples": [
+      "ctov/data/ctov/structure/village/mesa/house/big_1.nbt",
+      "ctov/data/ctov/structure/village/mesa/house/big_3.nbt",
+      "ctov/data/ctov/structure/village/mesa/house/small_2.nbt"
+     ]
+    }
+   }
+  },
+  "mountain": {
+   "source": "ctov",
+   "village_structures": "mountain, mountain_alpine (CTOV 3.6.4 village houses + job buildings)",
+   "houses_classified": 64,
+   "roles": {
+    "foundation": {
+     "block": "birch_planks",
+     "stairs": "birch_stairs",
+     "slab": "birch_slab",
+     "fence": "birch_fence",
+     "votes": "42/64",
+     "blocks_counted": 1282,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/house/big_2.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/flower_farm.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/smith.nbt"
+     ]
+    },
+    "fill": {
+     "block": "calcite",
+     "votes": "48/64",
+     "blocks_counted": 1683,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/factory.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/mountain/house/big_2.nbt"
+     ]
+    },
+    "frame": {
+     "block": "spruce_log",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "38/64",
+     "blocks_counted": 1114,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/archery_range.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/horticulturist.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/shepherd.nbt"
+     ]
+    },
+    "roof": {
+     "block": "cobbled_deepslate",
+     "stairs": "cobbled_deepslate_stairs",
+     "slab": "cobbled_deepslate_slab",
+     "wall": "cobbled_deepslate_wall",
+     "votes": "29/64",
+     "blocks_counted": 1314,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/factory.nbt",
+      "ctov/data/ctov/structure/village/mountain/house/big_2.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/smith.nbt"
+     ]
+    },
+    "trim": {
+     "block": "deepslate_bricks",
+     "stairs": "deepslate_brick_stairs",
+     "slab": "deepslate_brick_slab",
+     "wall": "deepslate_brick_wall",
+     "votes": "50/64",
+     "blocks_counted": 2535,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/pokecenter.nbt",
+      "ctov/data/ctov/structure/village/mountain/house/big_2.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/archery_range.nbt"
+     ]
+    },
+    "floor": {
+     "block": "stripped_birch_log",
+     "stairs": "birch_stairs",
+     "slab": "birch_slab",
+     "fence": "birch_fence",
+     "votes": "42/64",
+     "blocks_counted": 555,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/mechanic.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/smith.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/imengineer.nbt"
+     ]
+    },
+    "path": {
+     "block": "cobblestone",
+     "stairs": "cobblestone_stairs",
+     "slab": "cobblestone_slab",
+     "wall": "cobblestone_wall",
+     "votes": null,
+     "blocks_counted": 546,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/roads/crossroad.nbt",
+      "ctov/data/ctov/structure/village/mountain/roads/t_1.nbt",
+      "ctov/data/ctov/structure/village/mountain/roads/t_2.nbt"
+     ]
+    },
+    "fence": {
+     "block": "spruce_planks",
+     "stairs": "spruce_stairs",
+     "slab": "spruce_slab",
+     "fence": "spruce_fence",
+     "votes": "30/64",
+     "blocks_counted": 222,
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/horticulturist.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/occultist.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/shepherd.nbt"
+     ]
+    },
+    "door": {
+     "block": "birch_door",
+     "votes": "49/64",
+     "examples": [
+      "ctov/data/ctov/structure/village/mountain/jobsite/alchemist.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/archery_range.nbt",
+      "ctov/data/ctov/structure/village/mountain/jobsite/fisherman.nbt"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -175,37 +175,27 @@ public final class GorgeGen {
         }
     }
 
-    /** The hurried hand: mismatched planks, scrap fence, scaffolding bundles dumped at both broken ends. */
+    /** The hurried hand: scrap planks and scrap fence, never scaffolding (MM-D746). */
     private static void illagerRepair(BridgeGen.Grid g, Bridge p, int c0, int c1, int a, int b, int[] hh) {
         final BridgeGen.Wood w = p.wood;
         final long seed = p.seed;
         for (int s = c0 - 1; s <= c1 + 1; s++) {
             if (s < a || s > b) continue;
-            for (int u = -1; u <= 1; u++) g.set(u, s, hh[s], w.planks(seed, u, s, 1));
+            for (int u = -1; u <= 1; u++) g.set(u, s, hh[s], w.scrap(seed, u, s, 1));
             // the ragged row either side is walked on the same planks; the outer bays stay haphazard
-            if (s > c0 && s < c1) for (int u : new int[]{-2, 2}) if (BridgeGen.h(seed, u, s, 2) < 0.7) g.set(u, s, hh[s], w.planks(seed, u, s, 3));
+            if (!w.scarce() && s > c0 && s < c1) for (int u : new int[]{-2, 2}) if (BridgeGen.h(seed, u, s, 2) < 0.7) g.set(u, s, hh[s], w.scrap(seed, u, s, 3));
             for (int u : new int[]{-1, 1}) if ((s - c0) % 3 == 0) g.set(u, s, hh[s] - 1, w.log(seed, u, s, 4, "s"));
             if (BridgeGen.h(seed, s, 0, 6) < 0.55 && g.solid(-2, s, hh[s])) g.set(-2, s, hh[s] + 1, w.fence(seed, s, 0, 7));
             if (BridgeGen.h(seed, s, 1, 6) < 0.8 && g.solid(2, s, hh[s])) g.set(2, s, hh[s] + 1, w.fence(seed, s, 1, 7));
             for (int y = hh[s] + 1; y <= hh[s] + 2; y++) for (int u = -1; u <= 1; u++) g.clear(u, s, y);
         }
-        // scaffolding stacked on the rim of the stone at both breaks, never reaching down into the gorge
-        for (int s : new int[]{c0 - 1, c1 + 1}) {
-            if (s < a || s > b) continue;
-            for (int sgn : new int[]{-1, 1}) {
-                if (g.get(sgn * BODY, s, hh[s]) == null) continue;
-                if (BridgeGen.h(seed, s, sgn, 8) < 0.75) {
-                    for (int y = hh[s] + 1; y <= hh[s] + 3; y++) g.set(sgn * BODY, s, y, BridgeGen.c("scaffolding", "bottom=false;distance=0"));
-                }
-            }
-        }
-        // temporary fence posts with ominous banners on the surviving stone approaches
+        // a post flying the raiders' flag on each surviving stone approach (Conner 2026-12-21; no static banner, MM-D593)
         for (int i = 0; i < 2; i++) {
             int s = i == 0 ? c0 - 2 : c1 + 2;
             int u = i == 0 ? BODY : -BODY;
             if (s >= a && s <= b && g.solid(u, s, hh[s])) {
-                g.set(u, s, hh[s] + 1, w.fence(seed, s, u, 11));
-                g.set(u, s, hh[s] + 2, BridgeGen.c("$ominous_banner", "rotation=" + (i == 0 ? 4 : 12)));
+                for (int y = hh[s] + 1; y <= hh[s] + 3; y++) g.set(u, s, y, w.fence(seed, s, u, 11));
+                g.set(u, s, hh[s] + 4, BridgeGen.c("$windflag", "rotation=4"));
             }
         }
     }

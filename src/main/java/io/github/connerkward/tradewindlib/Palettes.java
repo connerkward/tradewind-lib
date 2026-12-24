@@ -42,27 +42,38 @@ public final class Palettes {
         });
     }
 
-    private static volatile java.util.List<String[]> structureRules;
+    private static final Map<String, java.util.List<String[]>> RULES = new ConcurrentHashMap<>();
+
+    /** The {@code _index.json} rules of one kind ("structure" or "pool"), {pattern, style} in file order. */
+    private static java.util.List<String[]> rules(String kind) {
+        return RULES.computeIfAbsent(kind, k -> {
+            java.util.List<String[]> rules = new java.util.ArrayList<>();
+            try (InputStream in = Palettes.class.getResourceAsStream("/tradewind/palettes/_index.json")) {
+                if (in != null) for (var e : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray(k))
+                    rules.add(new String[]{e.getAsJsonArray().get(0).getAsString(), e.getAsJsonArray().get(1).getAsString()});
+            } catch (java.io.IOException | RuntimeException e) {
+                TradewindLib.LOGGER.warn("[canaltowns] palettes/_index.json unreadable: {}", e.toString());
+            }
+            return rules;
+        });
+    }
+
+    private static String match(String kind, String id, String fallback) {
+        if (id != null) for (String[] r : rules(kind)) if (java.util.regex.Pattern.compile(r[0]).matcher(id).find()) return r[1];
+        return fallback;
+    }
 
     /**
      * The shared style id of a village structure (data/tradewind/palettes/_index.json "structure" rules, as ports-mod Palettes.styleId):
      * ctov:...village_taiga -> ctov_taiga, minecraft:village_plains -> plains. {@code fallback} (the kit palette) when no rule matches.
      */
-    public static String styleId(String structure, String fallback) {
-        java.util.List<String[]> rules = structureRules;
-        if (rules == null) {
-            rules = new java.util.ArrayList<>();
-            try (InputStream in = Palettes.class.getResourceAsStream("/tradewind/palettes/_index.json")) {
-                if (in != null) for (var e : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("structure"))
-                    rules.add(new String[]{e.getAsJsonArray().get(0).getAsString(), e.getAsJsonArray().get(1).getAsString()});
-            } catch (java.io.IOException | RuntimeException e) {
-                TradewindLib.LOGGER.warn("[canaltowns] palettes/_index.json unreadable: {}", e.toString());
-            }
-            structureRules = rules;
-        }
-        if (structure != null) for (String[] r : rules) if (java.util.regex.Pattern.compile(r[0]).matcher(structure).find()) return r[1];
-        return fallback;
-    }
+    public static String styleId(String structure, String fallback) { return match("structure", structure, fallback); }
+
+    /**
+     * The shared style id of a village's building set, from a pool id or its directory ("pool" rules): minecraft:village/desert/ -> desert,
+     * ctov:village/swamp/houses -> ctov_swamp. {@code fallback} when no rule matches.
+     */
+    public static String poolStyle(String pool, String fallback) { return match("pool", pool, fallback); }
 
     /** The block a style uses for a role, or {@code fallback} when the style has none. */
     public static Block block(String style, String role, Block fallback) {

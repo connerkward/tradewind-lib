@@ -27,6 +27,12 @@ public final class TradewindLib {
     /** The razed-village raze pass. canal-towns also registers {@code tradewind_canal_villages:ruin} (same class) so older saves load. */
     public static final DeferredHolder<StructurePieceType, StructurePieceType> RUIN_PIECE =
             PIECES.register("ruin", () -> (StructurePieceType) (ctx, t) -> new RuinPiece(TradewindLib.RUIN_PIECE.get(), t));
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> GARRISON_PIECE =
+            PIECES.register("garrison", () -> (StructurePieceType) (ctx, t) -> new GarrisonPiece(t));
+
+    /** The shared village wall (MM-D628). canal-towns also registers {@code tradewind_canal_villages:town_wall} (same class) so its existing saves load. */
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> TOWN_WALL =
+            PIECES.register("town_wall", () -> (StructurePieceType) (ctx, t) -> new TownWallPiece(TradewindLib.TOWN_WALL.get(), ctx, t));
 
     private static volatile VetoSettings settings;
 
@@ -43,13 +49,30 @@ public final class TradewindLib {
     /** A scope that restores the previous setting on close, without a checked exception. */
     public interface Scope extends AutoCloseable { @Override void close(); }
 
+    private static volatile java.util.regex.Pattern keepFacing;
+    private static volatile java.util.function.BooleanSupplier keepFacingOn = () -> false;
+    /** A mod other than the settings owner lets structures matching {@code ids} face kept water while {@code on} is true (ports-mod portTownKeptWater):
+     *  the keep veto then refuses only a start centred in a kept chunk instead of one within the keep buffer. The mod keeps its pieces out of kept chunks. */
+    public static void setKeepFacing(java.util.regex.Pattern ids, java.util.function.BooleanSupplier on) { keepFacing = ids; keepFacingOn = on; }
+    /** True when {@link #setKeepFacing} covers structure {@code id} and its switch is on (false while the config is not loaded). */
+    public static boolean keepFacing(String id) {
+        java.util.regex.Pattern p = keepFacing;
+        if (p == null || id == null || !p.matcher(id).find()) return false;
+        try { return keepFacingOn.getAsBoolean(); } catch (IllegalStateException e) { return false; }
+    }
+
     public static VetoSettings settings() { return settings; }
     public static void setSettings(VetoSettings s) { settings = s; }
 
     public TradewindLib(IEventBus modBus, ModContainer container) {
         PIECES.register(modBus);
         container.registerConfig(ModConfig.Type.COMMON, RazedConfig.SPEC);
+        container.registerConfig(ModConfig.Type.COMMON, VillageBiomeConfig.SPEC, "tradewind_lib-village-biome.toml");
+        container.registerConfig(ModConfig.Type.COMMON, WallConfig.SPEC, "tradewind_lib-walls.toml");
+        NeoForge.EVENT_BUS.addListener(WallRoads::onTick);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (ServerAboutToStartEvent e) -> BannedPieces.remove(e.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> {
+            VillageBiome.clear();
             KeepGround g = KeepGround.load(e.getServer().getWorldPath(LevelResource.ROOT));
             KeepGround.setCurrent(g);
             boolean sr = net.neoforged.fml.ModList.get().isLoaded("streamsreflowing");

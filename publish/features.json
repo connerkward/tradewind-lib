@@ -1,0 +1,105 @@
+{
+  "mod": "tradewind-lib",
+  "features": [
+    {
+      "id": "village-spacing",
+      "name": "New villages keep clear of each other, of major structures and of keep areas",
+      "stage": "agent-tested",
+      "evidence": "unit test StartVetoTest, MajorMatcherTest, KeepBufferTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "no-floating-towns",
+      "name": "Towns are not generated floating on water or on bad sites",
+      "stage": "agent-tested",
+      "evidence": "unit test SiteRulesTest, SitePipelineTest, KeepWaterTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "shared-bridges",
+      "name": "Matching bridges, piers, gatehouses and wagon gates across town mods",
+      "stage": "agent-tested",
+      "evidence": "unit test BridgeGenTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "quay-landings",
+      "name": "Quays and landings that match the town's style",
+      "stage": "agent-tested",
+      "evidence": "unit test QuayLandingsTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "razed-villages",
+      "name": "A share of villages generate razed: burned out, no villagers, looted chests",
+      "stage": "agent-tested",
+      "evidence": "unit test RazedTownsTest, RazedVillagesTest, RuinRulesTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "aged-ruins",
+      "name": "Villages and add-ons aged into overgrown ruins",
+      "stage": "agent-tested",
+      "evidence": "unit test RuinGrowthTest, RuinModelTest, RuinPieceBeardTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "biome-styles",
+      "name": "Matching wood, stone and roofing per biome",
+      "stage": "agent-tested",
+      "evidence": "unit test StyleRulesTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "shared-currency",
+      "name": "Every Tradewind mod prices in one currency (emerald by default), swappable by datapack",
+      "stage": "agent-tested",
+      "evidence": "unit test CurrencyTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "lost-cities-clearance",
+      "name": "Towns keep clear of Lost Cities cities",
+      "stage": "built",
+      "evidence": "",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    },
+    {
+      "id": "ground-blend-streams",
+      "name": "Settlements blend into terrain with support tapers, and streams and falls are kept in town areas",
+      "stage": "agent-tested",
+      "evidence": "unit test KeepBlendTest, SupportTaperTest, FallsTest (in src/test; not re-run by this pass)",
+      "by": "agent",
+      "date": "2026-12-17",
+      "source": ""
+    }
+  ],
+  "override": {
+    "by": "Conner",
+    "date": "2026-12-21",
+    "platforms": [
+      "curseforge",
+      "modrinth"
+    ],
+    "note": "Conner tested it and said to ship it; Modrinth: Conner asked for the newest files to be pushed, features not marked tested by Conner",
+    "source": "chat 2026-12-21, Claude Code session bcd5a6ef: \"ive tested all of these ship them\" And 2026-12-23, session 0c43c656: \"YES PUSH NEWEST MOD FILES. newer is better. should always push those. disclosure is a differnt issue\" and \"why are you asking me that its obvious\" (run this for every other mod)"
+  }
+}

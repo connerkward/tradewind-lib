@@ -25,7 +25,7 @@ public final class RazedConfig {
             .comment("Regex (find) of ordinary village structure ids eligible for razedVillageShare. Ids containing razed/ruin/abandon/burnt are never touched.")
             .define("razedVillageIds", ".*");
     public static final ModConfigSpec.DoubleValue CAMP = B
-            .comment("Chance that a razed village also gets a small raider camp (vanilla pillager-outpost tents) beside it.")
+            .comment("Chance that illagers hold a razed village or an abandoned town: a tent camp beside it and a few illagers there and in the ruins. The rest stay empty.")
             .defineInRange("razedVillageCampChance", 0.4, 0.0, 1.0);
     public static final ModConfigSpec.IntValue STREAM_KEEP_BAND = B
             .comment("Worlds with kept older-world chunks (data/keepmask_ground.bin): Streams Reflowing streams and lakes are not carved in chunks within this many",

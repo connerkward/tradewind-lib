@@ -78,6 +78,14 @@ public final class Site {
                 ctx.randomState().sampler());
     }
 
+    /**
+     * The biome a town takes its HOUSE STYLE from at (x, y, z): the darker biome of its footprint when it spans two (MM-D587, {@link VillageBiome#effective}),
+     * else the biome there. Use this, not {@link #biome}, wherever a town picks a village style ({@link Style#pick}) or palette from a biome.
+     */
+    public static Holder<Biome> styleBiome(Structure.GenerationContext ctx, int x, int y, int z) {
+        return VillageBiome.effective(ctx, x, z, biome(ctx, x, y, z));
+    }
+
     /** Biome classes the coarse test reads. */
     public static final int LAND = 0, RIVER = 1, SEA = 2;
     /** Biome class of a column: no height sample. */

@@ -38,7 +38,17 @@ public abstract class StructureAttachMixin {
             ChunkGenerator gen = sl.getChunkSource().getGenerator();
             StructureStart out = StartVeto.guard(sl.registryAccess(), gen, gen.getBiomeSource(), sl.getChunkSource().randomState(), sl.getSeed(),
                     start.getChunkPos(), structure, start, sl);
-            if (!out.isValid()) ci.cancel();
+            if (!out.isValid()) { ci.cancel(); return; }
+            // MM-407: village walls run here too. A start another mod rebuilds or retries never returns through Structure.generate's RETURN handlers (1840,384:
+            // site rules ran through this attach hook, the wall handler never entered), so the wall pass is attached where the start is stored. A start that
+            // already has its wall (or was walled by the generate hook) is left alone by WallGen.maybe; the wall start is stored in place of this one.
+            StructureStart walled = io.github.connerkward.tradewindlib.WallGen.maybe(structure, out, sl.registryAccess(), gen, sl.getChunkSource().randomState(), sl.getSeed(),
+                    out.getChunkPos(), out.getReferences(), sl);
+            if (walled != null) { ((net.minecraft.world.level.StructureManager) (Object) this).setStartForStructure(pos, structure, walled, access); ci.cancel(); return; }
+            // MM-487: same for the razed-village overlay (RazedGen skips a start that already has its ruin pass, so the generate hook and this one never double-raze)
+            StructureStart razed = io.github.connerkward.tradewindlib.RazedGen.maybe(structure, out, sl.registryAccess(), gen, sl.getChunkSource().randomState(),
+                    sl.getServer().getStructureManager(), sl.getSeed(), out.getChunkPos(), out.getReferences(), sl);
+            if (razed != null) { ((net.minecraft.world.level.StructureManager) (Object) this).setStartForStructure(pos, structure, razed, access); ci.cancel(); }
         } catch (RuntimeException e) {
             TradewindLib.LOGGER.warn("start veto (attach) skipped: {}", e.toString());
         }
